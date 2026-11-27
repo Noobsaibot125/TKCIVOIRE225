@@ -1,0 +1,41 @@
+{
+  "name": "tekken-ci-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API Node.js/Express + MySQL de la PWA Tekken Côte d'Ivoire",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch-path=./src --watch-path=./.env --watch-preserve-output src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "create-admin": "node scripts/create-admin.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "vapid": "node scripts/generate-vapid.js",
+    "test:mail": "node scripts/test-mail.js",
+    "test:startgg": "node scripts/test-startgg.js",
+    "test": "node --test test/*.test.js",
+    "test:api": "node test/api-smoke.mjs",
+    "mock:providers": "node test/mock-providers.mjs 4555",
+    "test:integrations": "node test/integrations-e2e.mjs",
+    "test:auth": "node test/auth-otp.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.2",
+    "mysql2": "^3.11.5",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.16",
+    "web-push": "^3.6.7",
+    "zod": "^3.24.1"
+  }
+}

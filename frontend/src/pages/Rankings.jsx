@@ -1,0 +1,239 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api } from '../lib/api.js';
+import { useFetch, useDocumentTitle } from '../lib/hooks.js';
+import { useAuth } from '../lib/auth.jsx';
+import { fmtDateShort, RANKING_TYPES } from '../lib/format.js';
+import { Avatar, DemoBadge, Empty, ErrorBox, Loading, Modal } from '../components/ui.jsx';
+
+/** UI-04 : classement général / saison / circuit, détail explicable des points. */
+export default function Rankings() {
+  useDocumentTitle('Classements');
+  const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
+  // Organisateur : volet « Mes évènements » (classement final de chacun de ses tournois), sélectionné par défaut
+  const isOrg = user?.role === 'organizer';
+  const eventsMode = isOrg && !params.get('id');
+  const list = useFetch('/rankings');
+  const rankings = list.data?.rankings || [];
+  const types = ['general', 'season', 'circuit'].filter((t) => rankings.some((r) => r.type === t));
+  const selectedId = Number(params.get('id')) || null;
+  const selected = rankings.find((r) => r.id === selectedId) || rankings[0];
+  const type = selected?.type;
+  const detail = useFetch(selected && !eventsMode ? `/rankings/${selected.id}` : null);
+  const [explain, setExplain] = useState(null);
+
+  const choose = (id) => setParams({ id: String(id) }, { replace: true });
+
+  const standings = detail.data?.standings || [];
+  const [leader, ...rest] = standings;
+
+  return (
+    <main className="main narrow">
+      <div className="eyebrow">Performances communautaires</div>
+      <h1 className="h1">Le classement.</h1>
+      <p className="sub">Retrouve les joueurs et leurs résultats sur les événements comptabilisés.</p>
+
+      <ErrorBox error={list.error} onRetry={list.reload} />
+      {list.loading && <Loading />}
+      {list.data && !rankings.length && !isOrg && (
+        <div style={{ marginTop: 18 }}>
+          <Empty title="Classement non encore publié">Le classement apparaîtra dès que l'organisation l'aura ouvert.</Empty>
+        </div>
+      )}
+
+      {(isOrg || types.length > 0) && list.data && (
+        <div className="tabs" role="tablist" aria-label="Type de classement">
+          {isOrg && (
+            <button role="tab" aria-selected={eventsMode} className={`tab ${eventsMode ? 'on' : ''}`} onClick={() => setParams({}, { replace: true })}>
+              Mes évènements
+            </button>
+          )}
+          {types.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={!eventsMode && type === t}
+              className={`tab ${!eventsMode && type === t ? 'on' : ''}`}
+              onClick={() => choose(rankings.find((r) => r.type === t).id)}
+            >
+              {RANKING_TYPES[t]}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {eventsMode && <MyEvents />}
+
+      {selected && !eventsMode && (
+        <>
+          {rankings.filter((r) => r.type === type).length > 1 && (
+            <select className="input" value={selected.id} onChange={(e) => choose(e.target.value)} aria-label="Choisir le classement" style={{ marginBottom: 14 }}>
+              {rankings
+                .filter((r) => r.type === type)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} {r.status === 'closed' ? '(clos)' : ''}
+                  </option>
+                ))}
+            </select>
+          )}
+
+          <ErrorBox error={detail.error} onRetry={detail.reload} />
+          {detail.loading && <Loading />}
+          {detail.data && !standings.length && <Empty title="Aucun point attribué pour l'instant">Les points apparaîtront après publication des premiers résultats.</Empty>}
+
+          {leader && (
+            <button className="leader" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit' }} onClick={() => setExplain(leader)}>
+              <div className="eyebrow">
+                Leader actuel {selected.is_demo && '· démo'}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 12 }}>
+                <div className="avatar lg" style={{ background: 'linear-gradient(140deg,#d5a84b,#75511e)', color: '#251b0c', borderColor: '#8a6a2a' }}>
+                  01
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ fontSize: 17, textTransform: 'uppercase' }}>{leader.gamertag}</b>
+                  <div className="small" style={{ color: '#c9b88f' }}>
+                    {leader.tournaments} tournoi{leader.tournaments > 1 ? 's' : ''} · présence vérifiée
+                  </div>
+                </div>
+                <b style={{ fontSize: 22 }} className="mono">
+                  {leader.points.toLocaleString('fr-FR')} <small style={{ fontSize: 10, color: '#c9b88f' }}>PTS</small>
+                </b>
+              </div>
+            </button>
+          )}
+
+          {rest.length > 0 && (
+            <>
+              <div className="sectionrow">
+                <strong>{selected.name}</strong>
+                <span className="linkbtn" style={{ cursor: 'default' }}>
+                  {RANKING_TYPES[selected.type]}
+                  {selected.status === 'closed' ? ' · clos' : ''}
+                </span>
+              </div>
+              {rest.map((p) => (
+                <button className="rankrow" key={p.user_id} onClick={() => setExplain(p)} aria-label={`Détail des points de ${p.gamertag}`}>
+                  <div className={`ranknum ${p.rank === 2 ? 'silver' : p.rank === 3 ? 'bronze' : ''}`}>{p.rank}</div>
+                  <Avatar src={p.avatar_url} name={p.gamertag} />
+                  <div className="rankinfo">
+                    <b>{p.gamertag}</b>
+                    <span>
+                      {p.tournaments} tournoi{p.tournaments > 1 ? 's' : ''}
+                      {p.is_unclaimed ? ' · profil importé' : ' · présence vérifiée'}
+                    </span>
+                  </div>
+                  <div className="points mono">
+                    {p.points.toLocaleString('fr-FR')}
+                    <small>PTS</small>
+                  </div>
+                </button>
+              ))}
+            </>
+          )}
+          <p className="note" style={{ marginTop: 20 }}>
+            {selected.is_demo && <><DemoBadge /> Données fictives. </>}
+            {detail.data?.rule ? `Barème : ${detail.data.rule.name}. ` : 'Barème de points à définir par l’organisation. '}
+            {list.data?.disclaimer}
+          </p>
+        </>
+      )}
+      {explain && <ExplainModal ranking={selected} player={explain} onClose={() => setExplain(null)} />}
+    </main>
+  );
+}
+
+/** Organisateur : classement final de chacun de ses tournois (résultats publiés). */
+function MyEvents() {
+  const [params, setParams] = useSearchParams();
+  const list = useFetch('/results?mine=1');
+  const events = list.data?.results || [];
+  const current = events.find((e) => e.slug === params.get('ev')) || events[0];
+  const detail = useFetch(current ? `/tournaments/${current.slug}` : null);
+  const results = detail.data?.tournament?.results || [];
+
+  if (list.loading) return <Loading />;
+  if (list.error) return <ErrorBox error={list.error} onRetry={list.reload} />;
+  if (!events.length) {
+    return (
+      <Empty title="Aucun classement pour tes évènements" action={<Link to="/tournois?statut=mine" className="btn btn-primary btn-sm">Voir mes tournois</Link>}>
+        Le classement final de tes tournois apparaîtra ici dès la publication des résultats.
+      </Empty>
+    );
+  }
+  return (
+    <>
+      {events.length > 1 && (
+        <select className="input" value={current.slug} onChange={(e) => setParams({ ev: e.target.value }, { replace: true })} aria-label="Choisir l'évènement" style={{ marginBottom: 14 }}>
+          {events.map((e) => (
+            <option key={e.id} value={e.slug}>
+              {e.title} · {fmtDateShort(e.starts_at)}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="sectionrow">
+        <strong>{current.title}</strong>
+        <Link to={`/tournois/${current.slug}`} className="linkbtn">Voir le tournoi</Link>
+      </div>
+      <p className="small" style={{ marginTop: 0 }}>
+        {fmtDateShort(current.starts_at)} · {current.present_count} joueur{current.present_count > 1 ? 's' : ''} présent{current.present_count > 1 ? 's' : ''}
+      </p>
+      <ErrorBox error={detail.error} onRetry={detail.reload} />
+      {detail.loading && <Loading />}
+      {detail.data && !results.length && <Empty title="Classement non renseigné">Aucune position enregistrée pour ce tournoi.</Empty>}
+      {results.map((r) => (
+        <Link className="rankrow" key={r.user_id} to={`/joueurs/${encodeURIComponent(r.gamertag)}`}>
+          <div className={`ranknum ${['gold', 'silver', 'bronze'][r.position - 1] || ''}`}>{r.position}</div>
+          <Avatar src={r.avatar_url} name={r.gamertag} />
+          <div className="rankinfo">
+            <b>{r.gamertag}</b>
+            <span>{r.is_unclaimed ? 'Profil importé · non réclamé' : "Membre Tekken Côte d'Ivoire"}</span>
+          </div>
+        </Link>
+      ))}
+    </>
+  );
+}
+
+function ExplainModal({ ranking, player, onClose }) {
+  const [state, setState] = useState({ loading: true });
+  useEffect(() => {
+    api
+      .get(`/rankings/${ranking.id}/players/${player.user_id}`)
+      .then((d) => setState({ entries: d.entries }))
+      .catch((error) => setState({ error }));
+  }, [ranking.id, player.user_id]);
+  return (
+    <Modal title={`Points de ${player.gamertag}`} onClose={onClose}>
+      <p className="small">
+        {ranking.name} · total <b>{player.points} pts</b> · rang {player.rank}
+      </p>
+      {state.loading && <Loading />}
+      <ErrorBox error={state.error} />
+      {state.entries?.map((e, i) => (
+        <div className="mini" key={i}>
+          <div>
+            <b>{e.tournament_title || 'Ajustement manuel'}</b>
+            <span className="small">
+              {e.detail.position ? `Position ${e.detail.position} · ` : ''}
+              {e.detail.present_players ? `${e.detail.present_players} présents · ` : ''}
+              {e.detail.rule}
+              {e.detail.reason ? ` · ${e.detail.reason}` : ''}
+              {' · '}
+              {fmtDateShort(e.starts_at || e.created_at)}
+            </span>
+          </div>
+          <b className="mono">{e.points > 0 ? `+${e.points}` : e.points}</b>
+        </div>
+      ))}
+      <div className="row" style={{ marginTop: 14 }}>
+        <Link to={`/joueurs/${encodeURIComponent(player.gamertag)}`} className="btn btn-sm" onClick={onClose}>
+          Profil du joueur
+        </Link>
+      </div>
+    </Modal>
+  );
+}

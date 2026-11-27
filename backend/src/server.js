@@ -1,0 +1,99 @@
+import cron from 'node-cron';
+import { config, pushEnabled } from './config.js';
+import { createApp } from './app.js';
+import { pool, query, json } from './db.js';
+import { removeUpload } from './routes/auth.js';
+import { processDueJobs } from './services/notifier.js';
+import { syncAll } from './services/importer.js';
+import { discoverAll } from './services/discovery.js';
+import { ANNOUNCE_CRON, announceOpenTournaments } from './services/announce.js';
+
+const app = createApp();
+
+const server = app.listen(config.port, () => {
+  console.info(`API Tekken Côte d'Ivoire démarrée sur http://localhost:${config.port} (${config.env})`);
+  if (!pushEnabled()) console.warn('[push] Clés VAPID absentes : notifications visibles dans l’application uniquement. Lance « npm run vapid ».');
+});
+
+let running = false;
+if (config.scheduler.enabled) {
+  // Planificateur : recherche chaque minute les notifications arrivées à échéance
+  cron.schedule('* * * * *', async () => {
+    if (running) return;
+    running = true;
+    try {
+      const done = await processDueJobs();
+      if (done.length) console.info(`[planificateur] ${done.length} notification(s) traitée(s)`);
+    } catch (err) {
+      console.error('[planificateur]', err.message);
+    } finally {
+      running = false;
+    }
+  });
+  console.info('[planificateur] actif (vérification chaque minute)');
+
+  // Annonces des tournois ouverts aux inscriptions : 8 h, 14 h, 20 h (Abidjan)
+  cron.schedule(
+    ANNOUNCE_CRON,
+    async () => {
+      try {
+        const n = await announceOpenTournaments();
+        if (n) console.info(`[annonces] ${n} tournoi(s) annoncé(s) aux gamers`);
+      } catch (err) {
+        console.error('[annonces]', err.message);
+      }
+    },
+    { timezone: 'Africa/Abidjan' },
+  );
+}
+
+// Nettoyage toutes les 10 min : inscriptions jamais confirmées (et leur photo).
+// Rien n'est enregistré comme compte avant la validation du code ; la demande en attente
+// est effacée 1 h après l'expiration de son dernier code (et au plus tard après 24 h).
+cron.schedule('*/10 * * * *', async () => {
+  try {
+    const rows = await query(
+      'SELECT id, payload FROM pending_signups WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 1 HOUR OR created_at < UTC_TIMESTAMP() - INTERVAL 24 HOUR',
+    );
+    for (const r of rows) {
+      removeUpload(json(r.payload, {})?.avatar_url);
+      await query('DELETE FROM pending_signups WHERE id = ?', [r.id]);
+    }
+  } catch (err) {
+    console.error('[nettoyage]', err.message);
+  }
+});
+
+let syncing = false;
+if (config.integrations.syncEnabled) {
+  // Synchronisation start.gg / Challonge : dates, nombre d'inscrits, puis classement final
+  // importé automatiquement dès que le tournoi est terminé.
+  cron.schedule('*/15 * * * *', async () => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const found = await discoverAll().catch((e) => {
+        console.error('[découverte]', e.message);
+        return [];
+      });
+      const added = found.filter((f) => !f.error);
+      if (added.length) console.info(`[découverte] ${added.length} tournoi(s) d'organisateurs ajouté(s)`);
+      const done = await syncAll();
+      const imported = done.filter((d) => d.results?.imported);
+      if (imported.length) console.info(`[synchro] résultats importés pour ${imported.length} tournoi(s)`);
+    } catch (err) {
+      console.error('[synchro]', err.message);
+    } finally {
+      syncing = false;
+    }
+  });
+  console.info('[synchro] start.gg / Challonge toutes les 15 minutes');
+}
+
+async function shutdown() {
+  server.close();
+  await pool.end().catch(() => {});
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

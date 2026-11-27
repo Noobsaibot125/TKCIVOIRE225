@@ -1,0 +1,17 @@
+{
+  "name": "tekken-ci-arena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tekken Côte d'Ivoire - PWA (React) + API (Node.js/Express) + MySQL",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev:api": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix backend start",
+    "test": "npm --prefix backend test"
+  }
+}
