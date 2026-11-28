@@ -27,8 +27,8 @@ export function createApp() {
           // Uniquement derrière un proxy HTTPS : en HTTP local, cette directive
           // empêcherait l'enregistrement du service worker.
           upgradeInsecureRequests: config.trustProxy ? [] : null,
-          // Affiches des tournois importés hébergées par start.gg
-          imgSrc: ["'self'", 'data:', 'https:'],
+          // Affiches des tournois importés hébergées par start.gg + aperçu blob: lors d'un upload
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         },
       },
     }),

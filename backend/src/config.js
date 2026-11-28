@@ -37,9 +37,12 @@ export const config = {
     user: (process.env.SMTP_USER || '').trim(),
     // Google affiche le mot de passe d'application par groupes de 4 : on retire les espaces
     password: (process.env.SMTP_PASSWORD || '').replace(/\s+/g, ''),
+    // API HTTP d'envoi d'e-mails (recommandé sur Railway Hobby où les ports SMTP sont bloqués)
+    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
     // Gmail impose l'adresse du compte comme expéditeur
     from:
-      (process.env.SMTP_FROM || '').trim() ||
+      (process.env.MAIL_FROM || process.env.SMTP_FROM || '').trim() ||
       (process.env.SMTP_USER ? `"Tekken Côte d'Ivoire" <${process.env.SMTP_USER.trim()}>` : "Tekken Côte d'Ivoire <no-reply@exemple.ci>"),
   },
   integrations: {

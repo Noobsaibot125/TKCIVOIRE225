@@ -9,15 +9,71 @@ if (config.smtp.host && config.smtp.user && config.smtp.password) {
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.port === 465,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.password } : undefined,
   });
 }
 
-export const mailEnabled = () => Boolean(transporter);
+const hasHttpProvider = () => Boolean(config.smtp.brevoApiKey || config.smtp.resendApiKey);
+export const mailEnabled = () => Boolean(hasHttpProvider() || transporter);
 
-/** Vérifie la connexion SMTP (identifiants compris). */
+function parseSender(raw) {
+  const m = String(raw || '').match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  if (m) return { name: m[1].trim() || "Tekken Côte d'Ivoire", email: m[2].trim() };
+  return { name: "Tekken Côte d'Ivoire", email: String(raw || '').trim() };
+}
+
+async function sendViaBrevo(to, subject, text, html) {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': config.smtp.brevoApiKey,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: parseSender(config.smtp.from),
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Brevo HTTP ${res.status}: ${body.slice(0, 300)}`);
+  }
+}
+
+async function sendViaResend(to, subject, text, html) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${config.smtp.resendApiKey}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: config.smtp.from,
+      to: [to],
+      subject,
+      text,
+      html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Resend HTTP ${res.status}: ${body.slice(0, 300)}`);
+  }
+}
+
+/** Vérifie la connexion e-mail configurée. */
 export async function verifySmtp() {
-  if (!transporter) throw new Error('SMTP non configuré : renseigne SMTP_HOST, SMTP_USER et SMTP_PASSWORD dans backend/.env.');
+  if (hasHttpProvider()) return;
+  if (!transporter) throw new Error('E-mail non configuré : renseigne BREVO_API_KEY, RESEND_API_KEY ou SMTP_* dans backend/.env.');
   await transporter.verify();
 }
 
@@ -27,19 +83,25 @@ export function sendTestEmail(to) {
 }
 
 /**
- * En développement sans SMTP, les codes sont affichés dans la console du serveur
- * (et renvoyés à l'écran pour pouvoir tester). En production, un SMTP est obligatoire.
+ * En développement sans fournisseur e-mail, les codes sont affichés dans la console du serveur
+ * (et renvoyés à l'écran pour pouvoir tester). En production, un fournisseur est obligatoire.
  */
-export const devCodesExposed = () => !transporter && !config.isProd;
+export const devCodesExposed = () => !mailEnabled() && !config.isProd;
 
 async function send(to, subject, text, html) {
-  if (!transporter) {
+  if (!mailEnabled()) {
     if (config.isProd) throw new HttpError(503, "L'envoi d'e-mails n'est pas configuré sur le serveur. Contacte l'organisation.");
     console.info(`[e-mail non envoyé - SMTP absent] À : ${to} | ${subject}\n${text}\n`);
     return false;
   }
   try {
-    await transporter.sendMail({ from: config.smtp.from, to, subject, text, html });
+    if (config.smtp.brevoApiKey) {
+      await sendViaBrevo(to, subject, text, html);
+    } else if (config.smtp.resendApiKey) {
+      await sendViaResend(to, subject, text, html);
+    } else {
+      await transporter.sendMail({ from: config.smtp.from, to, subject, text, html });
+    }
   } catch (e) {
     console.error('[mail]', e.message);
     throw new HttpError(502, "L'e-mail n'a pas pu être envoyé. Vérifie l'adresse ou réessaie dans un instant.");
