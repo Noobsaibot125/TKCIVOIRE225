@@ -5,6 +5,7 @@ import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { fmtDateShort, RANKING_TYPES } from '../lib/format.js';
 import { Avatar, DemoBadge, Empty, ErrorBox, Loading, Modal } from '../components/ui.jsx';
+import AnnouncementCard from '../components/AnnouncementCard.jsx';
 
 /** UI-04 : classement général / saison / circuit, détail explicable des points. */
 export default function Rankings() {
@@ -15,6 +16,8 @@ export default function Rankings() {
   const isOrg = user?.role === 'organizer';
   const eventsMode = isOrg && !params.get('id');
   const list = useFetch('/rankings');
+  const visualList = useFetch('/announcements?kind=ranking');
+  const visuals = visualList.data?.announcements || [];
   const rankings = list.data?.rankings || [];
   const types = ['general', 'season', 'circuit'].filter((t) => rankings.some((r) => r.type === t));
   const selectedId = Number(params.get('id')) || null;
@@ -36,7 +39,7 @@ export default function Rankings() {
 
       <ErrorBox error={list.error} onRetry={list.reload} />
       {list.loading && <Loading />}
-      {list.data && !rankings.length && !isOrg && (
+      {list.data && !rankings.length && !visuals.length && !isOrg && (
         <div style={{ marginTop: 18 }}>
           <Empty title="Classement non encore publié">Le classement apparaîtra dès que l'organisation l'aura ouvert.</Empty>
         </div>
@@ -139,6 +142,19 @@ export default function Rankings() {
             {list.data?.disclaimer}
           </p>
         </>
+      )}
+      {visuals.length > 0 && (
+        <section style={{ marginTop: 28 }}>
+          <div className="sectionrow">
+            <strong>Rankings des circuits</strong>
+            <span className="small">{visuals.length}</span>
+          </div>
+          <div className="ann-grid">
+            {visuals.map((v) => (
+              <AnnouncementCard key={v.id} item={v} />
+            ))}
+          </div>
+        </section>
       )}
       {explain && <ExplainModal ranking={selected} player={explain} onClose={() => setExplain(null)} />}
     </main>

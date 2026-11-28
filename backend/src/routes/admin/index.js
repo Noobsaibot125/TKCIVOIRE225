@@ -9,6 +9,7 @@ import notifications from './notifications.js';
 import users from './users.js';
 import rankings from './rankings.js';
 import platform from './platform.js';
+import announcements from './announcements.js';
 import imports from './imports.js';
 import brackets from './brackets.js';
 
@@ -147,6 +148,7 @@ router.use('/tournaments', brackets);
 router.use('/tournaments', tournaments);
 router.use('/notifications', notifications);
 router.use('/rankings', rankings);
+router.use('/announcements', announcements);
 router.use('/users', requireRole('admin'), users);
 router.use('/', platform);
 

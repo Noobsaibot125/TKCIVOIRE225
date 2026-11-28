@@ -3,9 +3,10 @@ import { api } from '../lib/api.js';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { FIELD_LABELS, fmtDateTime } from '../lib/format.js';
 import { AdminHead } from './AdminLayout.jsx';
+import { AnnouncementsSection } from './AnnouncementsAdmin.jsx';
 import { actionLabel } from './Dashboard.jsx';
 import Icon from '../components/Icon.jsx';
-import { DemoBadge, ErrorBox, Field, Loading, Modal, Switch, useToast } from '../components/ui.jsx';
+import { ErrorBox, Field, Loading, Modal, Switch, useToast } from '../components/ui.jsx';
 
 /** Paramètres de la plateforme + annonces. */
 export default function Settings() {
@@ -106,62 +107,9 @@ export default function Settings() {
           <textarea className="input" rows={8} value={s.privacy_text} onChange={(e) => setS({ ...s, privacy_text: e.target.value })} aria-label="Texte de confidentialité" />
         </section>
 
-        <Announcements />
+        <AnnouncementsSection compact />
       </div>
     </>
-  );
-}
-
-function Announcements() {
-  const toast = useToast();
-  const { data, reload } = useFetch('/admin/announcements');
-  const [edit, setEdit] = useState(null);
-  const save = async () => {
-    try {
-      const body = { title: edit.title, body: edit.body, link: edit.link || null, is_published: edit.is_published, is_pinned: edit.is_pinned };
-      if (edit.id) await api.put(`/admin/announcements/${edit.id}`, body);
-      else await api.post('/admin/announcements', body);
-      toast('Annonce enregistrée.');
-      setEdit(null);
-      reload();
-    } catch (e) {
-      toast(e.message, 'error');
-    }
-  };
-  const del = async (a) => {
-    if (!window.confirm('Supprimer cette annonce ?')) return;
-    await api.del(`/admin/announcements/${a.id}`);
-    reload();
-  };
-  return (
-    <section className="card">
-      <div className="between">
-        <h3>Annonces de l'accueil</h3>
-        <button className="btn btn-sm btn-primary" onClick={() => setEdit({ title: '', body: '', link: '', is_published: true, is_pinned: false })}><Icon name="plus" size={12} /> Nouvelle annonce</button>
-      </div>
-      {data?.announcements.map((a) => (
-        <div className="mini" key={a.id}>
-          <div>
-            <b>{a.title}</b> <DemoBadge show={a.is_demo} />
-            <span className="small">{a.is_published ? `Publiée ${fmtDateTime(a.published_at)}` : 'Brouillon'}{a.is_pinned ? ' · épinglée' : ''}</span>
-          </div>
-          <div className="row" style={{ gap: 4 }}>
-            <button className="btn btn-sm" onClick={() => setEdit({ ...a, link: a.link || '' })}>Modifier</button>
-            <button className="btn btn-sm btn-danger" onClick={() => del(a)}>Supprimer</button>
-          </div>
-        </div>
-      ))}
-      {edit && (
-        <Modal title={edit.id ? "Modifier l'annonce" : 'Nouvelle annonce'} onClose={() => setEdit(null)}>
-          <Field label="Titre" id="a-t"><input id="a-t" className="input" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} maxLength={160} /></Field>
-          <Field label="Texte" id="a-b"><textarea id="a-b" className="input" rows={5} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} /></Field>
-          <Field label="Lien (facultatif)" id="a-l" help="Chemin interne (/tournois/...) ou URL complète."><input id="a-l" className="input" value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} /></Field>
-          <Switch label="Publiée" checked={edit.is_published} onChange={(v) => setEdit({ ...edit, is_published: v })} />
-          <Switch label="Épinglée en haut" checked={edit.is_pinned} onChange={(v) => setEdit({ ...edit, is_pinned: v })} />
-          <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={save}>Enregistrer</button>
-        </Modal>
-      )}
-    </section>
   );
 }
 

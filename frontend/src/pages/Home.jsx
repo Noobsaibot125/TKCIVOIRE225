@@ -6,7 +6,8 @@ import { fmtDateLong, fmtTime, REG_STATE, tournamentPhase } from '../lib/format.
 import TournamentCard from '../components/TournamentCard.jsx';
 import InstallHelp from '../components/InstallHelp.jsx';
 import Icon from '../components/Icon.jsx';
-import { DemoBadge, Empty, ErrorBox } from '../components/ui.jsx';
+import { Empty, ErrorBox } from '../components/ui.jsx';
+import AnnouncementCard from '../components/AnnouncementCard.jsx';
 import StartggCta from '../components/StartggCta.jsx';
 import PushPrompt from '../components/PushPrompt.jsx';
 
@@ -182,21 +183,14 @@ export default function Home() {
       {ann.data?.announcements?.length > 0 && (
         <>
           <div className="sectionrow">
-            <strong>Annonces</strong>
+            <strong>Annonces & Classements</strong>
+            <Link to="/classements" className="linkbtn">
+              Classements →
+            </Link>
           </div>
-          <div className="stack">
+          <div className="ann-grid">
             {ann.data.announcements.map((a) => (
-              <div className="panel" key={a.id}>
-                <div className="paneltitle row" style={{ gap: 8 }}>
-                  <Icon name="megaphone" size={15} /> {a.title} <DemoBadge show={a.is_demo} />
-                </div>
-                <p>{a.body}</p>
-                {a.link && (
-                  <a href={a.link} className="linkbtn" style={{ display: 'inline-block', marginTop: 8 }} target={a.link.startsWith('/') ? undefined : '_blank'} rel="noreferrer">
-                    En savoir plus →
-                  </a>
-                )}
-              </div>
+              <AnnouncementCard key={a.id} item={a} />
             ))}
           </div>
         </>

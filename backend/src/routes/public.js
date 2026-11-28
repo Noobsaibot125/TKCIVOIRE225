@@ -257,10 +257,37 @@ router.get(
 router.get(
   '/announcements',
   ah(async (req, res) => {
+    const kind = req.query.kind === 'ranking' || req.query.kind === 'general' ? req.query.kind : null;
     const rows = await query(
-      'SELECT id, title, body, link, is_pinned, is_demo, published_at FROM announcements WHERE is_published = 1 ORDER BY is_pinned DESC, published_at DESC LIMIT 10',
+      `SELECT a.id, a.kind, a.title, a.circuit_name, a.body, a.link, a.image_url, a.image_updated_at,
+              a.is_pinned, a.is_demo, a.published_at, a.updated_at,
+              p.gamertag AS author_gamertag, p.organization_name AS author_org, p.avatar_url AS author_avatar
+         FROM announcements a
+         LEFT JOIN profiles p ON p.user_id = a.created_by
+        WHERE a.is_published = 1 ${kind ? 'AND a.kind = ?' : ''}
+        ORDER BY a.is_pinned DESC, COALESCE(a.image_updated_at, a.published_at, a.created_at) DESC
+        LIMIT 20`,
+      kind ? [kind] : [],
     );
-    res.json({ announcements: rows.map((a) => ({ ...a, is_pinned: Boolean(a.is_pinned), is_demo: Boolean(a.is_demo) })) });
+    res.json({
+      announcements: rows.map((a) => ({
+        id: a.id,
+        kind: a.kind || 'general',
+        title: a.title,
+        circuit_name: a.circuit_name || null,
+        body: a.body,
+        link: a.link || null,
+        image_url: a.image_url || null,
+        image_updated_at: a.image_updated_at || null,
+        is_pinned: Boolean(a.is_pinned),
+        is_demo: Boolean(a.is_demo),
+        published_at: a.published_at,
+        updated_at: a.updated_at,
+        author_name: a.author_org || a.author_gamertag || null,
+        author_gamertag: a.author_gamertag || null,
+        author_avatar: a.author_avatar || null,
+      })),
+    });
   }),
 );
 

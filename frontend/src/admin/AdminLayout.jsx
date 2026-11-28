@@ -21,6 +21,7 @@ const SECTIONS = [
   {
     title: 'Communication',
     items: [
+      { to: '/admin/annonces', label: 'Annonces & Rankings', icon: 'megaphone' },
       { to: '/admin/notifications', label: 'Notifications', icon: 'bell' },
       { to: '/admin/programmation', label: 'Programmation', icon: 'clock' },
     ],

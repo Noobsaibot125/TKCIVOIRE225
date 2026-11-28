@@ -19,6 +19,7 @@ import TournamentForm from './admin/TournamentForm.jsx';
 import TournamentManage from './admin/TournamentManage.jsx';
 import Import from './admin/Import.jsx';
 import Notifications, { Schedule } from './admin/Notifications.jsx';
+import AnnouncementsAdmin from './admin/AnnouncementsAdmin.jsx';
 import Users from './admin/Users.jsx';
 import RankingsAdmin from './admin/RankingsAdmin.jsx';
 import Settings, { Audit } from './admin/Settings.jsx';
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="inscriptions" element={<TournamentsAdmin pick="inscriptions" key="i" />} />
         <Route path="check-in" element={<TournamentsAdmin pick="check-in" key="c" />} />
         <Route path="resultats" element={<TournamentsAdmin pick="resultats" key="r" />} />
+        <Route path="annonces" element={<AnnouncementsAdmin />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="programmation" element={<Schedule />} />
         <Route path="joueurs" element={<Users />} />
