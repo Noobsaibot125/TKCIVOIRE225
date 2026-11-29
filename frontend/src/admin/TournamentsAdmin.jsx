@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { fmtDateTime, TOURNAMENT_STATUS } from '../lib/format.js';
 import { AdminHead } from './AdminLayout.jsx';
 import Icon from '../components/Icon.jsx';
-import { DemoBadge, Empty, ErrorBox, Loading, StatusPill } from '../components/ui.jsx';
+import { DemoBadge, Empty, ErrorBox, Loading, Pagination, StatusPill } from '../components/ui.jsx';
 
 const FILTERS = ['all', 'draft', 'open', 'closed', 'completed', 'cancelled'];
+const PER_PAGE = 30;
 
 /** Liste des tournois du périmètre. `pick` = mode sélection pour Inscriptions / Check-in / Résultats. */
 export default function TournamentsAdmin({ pick }) {
@@ -19,6 +20,13 @@ export default function TournamentsAdmin({ pick }) {
   const [status, setStatus] = useState(pick === 'resultats' ? 'all' : 'all');
   const [q, setQ] = useState('');
   const { data, loading, error, reload } = useFetch(`/admin/tournaments?status=${status}${q.length > 1 ? `&q=${encodeURIComponent(q)}` : ''}`);
+  // 30 tournois par page ; retour à la page 1 quand le filtre ou la recherche change
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [status, q]);
+  const all = data?.tournaments || [];
+  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const current = Math.min(page, pages);
+  const shown = all.slice((current - 1) * PER_PAGE, current * PER_PAGE);
   const go = (t) => navigate(`/admin/tournois/${t.id}${pick ? `?onglet=${tabFor[pick]}` : ''}`);
 
   return (
@@ -67,7 +75,7 @@ export default function TournamentsAdmin({ pick }) {
               </tr>
             </thead>
             <tbody>
-              {data.tournaments.map((t) => (
+              {shown.map((t) => (
                 <tr key={t.id} className="clickable" onClick={() => go(t)}>
                   <td data-label="Événement">
                     <b>{t.title}</b> <DemoBadge show={t.is_demo} />{t.visibility === 'private' && <span className="tag tag-soft" style={{ marginLeft: 6 }}>🔒 Privé</span>}
@@ -89,6 +97,7 @@ export default function TournamentsAdmin({ pick }) {
           </table>
         </div>
       )}
+      <Pagination page={current} pages={pages} onChange={setPage} label="Pages des tournois" />
     </>
   );
 }

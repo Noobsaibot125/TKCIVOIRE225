@@ -165,7 +165,7 @@ router.get(
       `SELECT t.*,
               (SELECT COUNT(*) FROM attendance a WHERE a.tournament_id = t.id AND a.status = 'present') AS present_count
          FROM tournaments t ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-        ORDER BY (t.status IN ('completed','cancelled')), t.starts_at ${status === 'completed' ? 'DESC' : 'ASC'} LIMIT 300`,
+        ORDER BY (t.status IN ('completed','cancelled')), t.starts_at ${status === 'completed' ? 'DESC' : 'ASC'} LIMIT 1000`,
       params,
     );
     const counts = await registrationCounts(rows.map((r) => r.id));
