@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { fmtDateShort, ROLE_LABELS } from '../lib/format.js';
 import { AdminHead } from './AdminLayout.jsx';
-import { DemoBadge, ErrorBox, Loading, Modal, Switch, useToast } from '../components/ui.jsx';
+import { DemoBadge, ErrorBox, Loading, Modal, Pagination, Switch, useToast } from '../components/ui.jsx';
+
+const PER_PAGE = 30;
 const PERM_LABELS = {
   create_tournaments: 'Créer / modifier ses tournois',
   enter_results: 'Saisir et publier les résultats',
@@ -81,6 +83,13 @@ export default function Users() {
   );
   const [edit, setEdit] = useState(null);
   const [link, setLink] = useState(null);
+  // 30 comptes par page ; retour à la page 1 quand l'onglet, la recherche ou le rôle change
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [view, q, role]);
+  const all = data?.users || [];
+  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const current = Math.min(page, pages);
+  const shown = all.slice((current - 1) * PER_PAGE, current * PER_PAGE);
 
   const save = async () => {
     try {
@@ -125,7 +134,7 @@ export default function Users() {
           <table className="table responsive">
             <thead><tr><th>Joueur</th><th>E-mail</th><th>Rôle</th><th>Inscriptions</th><th>Appareils</th><th>Dernière connexion</th><th /></tr></thead>
             <tbody>
-              {data.users.map((u) => (
+              {shown.map((u) => (
                 <tr key={u.id}>
                   <td data-label="Joueur"><b>{u.gamertag}</b> <DemoBadge show={u.is_demo} />{u.status === 'suspended' && <span className="pill red" style={{ marginLeft: 6 }}>Suspendu</span>}{u.status === 'unclaimed' && <span className="pill grey" style={{ marginLeft: 6 }}>Importé</span>}</td>
                   <td data-label="E-mail" className="small">{u.email}</td>
@@ -145,6 +154,10 @@ export default function Users() {
           </table>
         </div>
       )}
+      {data && (
+        <p className="small" style={{ marginTop: 8 }}>{all.length} compte{all.length > 1 ? 's' : ''}</p>
+      )}
+      <Pagination page={current} pages={pages} onChange={setPage} label="Pages des comptes" />
       </>}
       {edit && (
         <Modal title={`Modifier · ${edit.gamertag}`} onClose={() => setEdit(null)}>

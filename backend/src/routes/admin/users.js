@@ -33,7 +33,7 @@ router.get(
               (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id = u.id AND s.status = 'active') AS devices
          FROM users u JOIN profiles p ON p.user_id = u.id
         WHERE ${where.join(' AND ')}
-        ORDER BY FIELD(u.role,'admin','organizer','player'), p.gamertag LIMIT 500`,
+        ORDER BY FIELD(u.role,'admin','organizer','player'), p.gamertag LIMIT 5000`,
       params,
     );
     res.json({
