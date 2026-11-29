@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, json } from '../../db.js';
-import { ah } from '../../utils/errors.js';
+import fs from 'node:fs';
+import { ah, HttpError, notFound } from '../../utils/errors.js';
+import { systemStatus } from '../../services/system.js';
+import { createBackup, backupPath } from '../../services/backup.js';
 import { audit } from '../../utils/misc.js';
 import { requireRole } from '../../middleware/auth.js';
 import { getAllSettings, setSetting } from '../../services/settings.js';
@@ -10,6 +13,42 @@ import { mailEnabled } from '../../services/mailer.js';
 
 const router = Router();
 router.use(requireRole('admin'));
+
+// ---------- État du système et sauvegardes ----------------------------------------
+
+router.get(
+  '/system',
+  ah(async (req, res) => {
+    res.json(await systemStatus());
+  }),
+);
+
+let backupRunning = false;
+router.post(
+  '/backups',
+  ah(async (req, res) => {
+    if (backupRunning) throw new HttpError(409, 'Une sauvegarde est déjà en cours.');
+    backupRunning = true;
+    try {
+      const b = await createBackup();
+      await audit(req, 'backup.created', 'backup', null, { name: b.name, size: b.size, rows: b.rows });
+      res.status(201).json({ backup: b });
+    } finally {
+      backupRunning = false;
+    }
+  }),
+);
+
+// Téléchargement : copie hors serveur à conserver (ordinateur, Google Drive…)
+router.get(
+  '/backups/:name',
+  ah(async (req, res) => {
+    const file = backupPath(req.params.name);
+    if (!file || !fs.existsSync(file)) throw notFound('Sauvegarde introuvable.');
+    await audit(req, 'backup.downloaded', 'backup', null, { name: req.params.name });
+    res.download(file, req.params.name);
+  }),
+);
 
 // ---------- Paramètres ---------------------------------------------------------
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
+import { optimizeUpload } from '../../utils/images.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import { query, one, json } from '../../db.js';
@@ -336,6 +337,7 @@ router.post(
   '/upload/poster',
   requirePermission('create_tournaments'),
   upload.single('file'),
+  optimizeUpload('poster'),
   ah(async (req, res) => {
     if (!req.file) throw badRequest('Aucun fichier reçu.');
     res.status(201).json({ url: `/uploads/${req.file.filename}` });

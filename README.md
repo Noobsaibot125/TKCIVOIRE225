@@ -126,7 +126,16 @@ Option simple : **un seul serveur Node** sert l'API et le build du frontend sur 
    ```
 
 7. **Une seule instance** de l'API doit faire tourner le planificateur. Si tu lances plusieurs instances, mets `SCHEDULER_ENABLED=false` sur toutes sauf une (les contraintes d'unicité empêchent de toute façon les doubles envois).
-8. **Sauvegardes** : `mysqldump --single-transaction tekken_ci > sauvegarde.sql` planifié quotidiennement (cron) + copie hors serveur du dossier `backend/uploads`. Restauration : `mysql tekken_ci < sauvegarde.sql`. Tester la restauration avant le lancement.
+8. **Sauvegardes (automatiques)** : l'API sauvegarde la base chaque jour à 3 h (Abidjan) en `.sql.gz` dans `BACKUP_DIR`
+   (par défaut le dossier `backups` à côté de `UPLOAD_DIR`, donc sur le même volume), conservées `BACKUP_KEEP_DAYS` jours (14).
+   Si le serveur était arrêté à 3 h, une sauvegarde de rattrapage part 2 min après le démarrage.
+   Admin → Paramètres → *État du système* : sauvegarder maintenant, télécharger (copie hors serveur conseillée chaque semaine).
+   En ligne de commande : `npm --prefix backend run backup` ; restauration : `npm --prefix backend run restore -- fichier.sql.gz --confirm`
+   (`--into=autre_base` pour restaurer ailleurs). Sur un MySQL classique : `gunzip -c fichier.sql.gz | mysql tekken_ci`.
+9. **Fichiers envoyés** (photos, affiches, visuels) : stockés dans `UPLOAD_DIR`. Sur Railway, attacher un **volume** monté sur `/data`
+   avec `UPLOAD_DIR=/data/uploads`, sinon ils sont effacés à chaque déploiement (alerte affichée dans *État du système*).
+   Les images sont converties en WebP optimisé à l'envoi (limite d'envoi inchangée : 5 Mo).
+10. **Supervision** : `GET /api/health` vérifie aussi la base (503 si elle ne répond pas) : à brancher sur UptimeRobot (gratuit).
 
 Frontend et API sur des domaines séparés (ex. Vercel + Render) : possible, mais le cookie de session doit alors être configuré en `SameSite=None; Secure` et `APP_URL` pointer vers le frontend ; la solution « même origine » ci-dessus est recommandée.
 

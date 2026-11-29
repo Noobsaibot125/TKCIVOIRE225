@@ -8,3 +8,6 @@ backend/uploads/*
 *.log
 .DS_Store
 .claude/
+
+# Sauvegardes locales de la base (npm run backup)
+backend/backups/

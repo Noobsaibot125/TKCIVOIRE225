@@ -13,6 +13,7 @@ import { utcToLocalParts } from '../utils/time.js';
 import { normalizePhone } from '../utils/phone.js';
 import { discoverForUser } from '../services/discovery.js';
 import { syncTournament } from '../services/importer.js';
+import { optimizeUpload } from '../utils/images.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -71,6 +72,7 @@ router.post(
       if (err?.code === 'LIMIT_FILE_SIZE') return next(badRequest('La photo dépasse 5 Mo.', { avatar: 'Photo trop lourde (5 Mo max)' }));
       next(err);
     }),
+  optimizeUpload('avatar'),
   ah(async (req, res) => {
     if (!req.file) throw badRequest('Aucune photo reçue.');
     const prev = await one('SELECT avatar_url FROM profiles WHERE user_id = ?', [req.user.id]);

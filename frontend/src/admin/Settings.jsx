@@ -5,6 +5,7 @@ import { FIELD_LABELS, fmtDateTime } from '../lib/format.js';
 import { AdminHead } from './AdminLayout.jsx';
 import { AnnouncementsSection } from './AnnouncementsAdmin.jsx';
 import { actionLabel } from './Dashboard.jsx';
+import SystemPanel from './SystemPanel.jsx';
 import Icon from '../components/Icon.jsx';
 import { ErrorBox, Field, Loading, Modal, Switch, useToast } from '../components/ui.jsx';
 
@@ -45,13 +46,7 @@ export default function Settings() {
     <>
       <AdminHead title="Paramètres" sub="Valeurs par défaut appliquées aux nouveaux tournois et contenus de la plateforme." actions={<button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>} />
       <div className="stack">
-        <section className="card">
-          <h3>État des services</h3>
-          <div className="row">
-            <span className={`pill ${data.services.push ? 'green' : 'amber'}`}>Web Push : {data.services.push ? 'configuré' : 'clés VAPID manquantes'}</span>
-            <span className={`pill ${data.services.mail ? 'green' : 'grey'}`}>E-mail (récupération) : {data.services.mail ? 'configuré' : 'non configuré'}</span>
-          </div>
-        </section>
+        <SystemPanel />
 
         <section className="card">
           <h3>Accueil</h3>

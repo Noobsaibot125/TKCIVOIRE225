@@ -10,6 +10,7 @@ import { createSession, requireAuth, SESSION_COOKIE } from '../middleware/auth.j
 import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
+import { optimizeUpload } from '../utils/images.js';
 import { sendSignupCode, sendResetCode, devCodesExposed } from '../services/mailer.js';
 import { generateCode, newSalt, hashCode, codeMatches, OTP_TTL_MINUTES, OTP_MAX_ATTEMPTS, OTP_RESEND_SECONDS } from '../services/otp.js';
 import { normalizePhone } from '../utils/phone.js';
@@ -135,6 +136,7 @@ router.post(
   '/register',
   authLimiter,
   withAvatar,
+  optimizeUpload('avatar'),
   ah(async (req, res) => {
     let data;
     try {

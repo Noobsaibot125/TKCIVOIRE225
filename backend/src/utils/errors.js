@@ -18,6 +18,15 @@ export const conflict = (msg) => new HttpError(409, msg);
 export const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 // eslint-disable-next-line no-unused-vars
+// Dernières erreurs serveur (en mémoire) : affichées dans Admin → Paramètres → État du système
+const RECENT_MAX = 50;
+const recent = [];
+export function recordServerError(err, context = '') {
+  recent.unshift({ at: new Date().toISOString(), context, message: String(err?.message || err).slice(0, 300) });
+  recent.length = Math.min(recent.length, RECENT_MAX);
+}
+export const recentServerErrors = () => recent.slice();
+
 export function errorHandler(err, req, res, next) {
   if (err instanceof ZodError) {
     const fields = {};
@@ -37,5 +46,6 @@ export function errorHandler(err, req, res, next) {
     return res.status(400).json({ error: 'Requête mal formée.' });
   }
   console.error('[erreur]', err);
+  recordServerError(err, `${req.method} ${req.originalUrl.split('?')[0]}`);
   return res.status(500).json({ error: 'Une erreur interne est survenue. Réessaie dans quelques instants.' });
 }

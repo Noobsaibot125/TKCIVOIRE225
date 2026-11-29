@@ -7,6 +7,10 @@ import { processDueJobs } from './services/notifier.js';
 import { syncAll } from './services/importer.js';
 import { discoverAll } from './services/discovery.js';
 import { ANNOUNCE_CRON, announceOpenTournaments } from './services/announce.js';
+import { createBackup, listBackups } from './services/backup.js';
+import { storageStatus } from './services/system.js';
+import { audit } from './utils/misc.js';
+import { recordServerError } from './utils/errors.js';
 
 const app = createApp();
 
@@ -88,6 +92,39 @@ if (config.integrations.syncEnabled) {
     }
   });
   console.info('[synchro] start.gg / Challonge toutes les 15 minutes');
+}
+
+// ---------- Stockage et sauvegardes ----------
+{
+  const storage = storageStatus();
+  if (!storage.persistent) console.warn(`[stockage] ⚠ ${storage.reason}`);
+}
+
+let backingUp = false;
+async function runBackup(reason) {
+  if (backingUp) return;
+  backingUp = true;
+  try {
+    const b = await createBackup();
+    console.info(`[sauvegarde] ${b.name} (${Math.round(b.size / 1024)} Ko, ${b.rows} lignes) · ${reason}`);
+    await audit(null, 'backup.created', 'backup', null, { name: b.name, size: b.size, rows: b.rows, reason }).catch(() => {});
+  } catch (err) {
+    console.error('[sauvegarde]', err.message);
+    recordServerError(err, 'sauvegarde quotidienne');
+  } finally {
+    backingUp = false;
+  }
+}
+
+if (config.scheduler.enabled) {
+  // Sauvegarde quotidienne de la base à 3 h (Abidjan), rétention BACKUP_KEEP_DAYS jours
+  cron.schedule('0 3 * * *', () => runBackup('quotidienne'), { timezone: 'Africa/Abidjan' });
+  // Rattrapage : si le serveur était arrêté à 3 h (redéploiement…), sauvegarde 2 min après le démarrage
+  setTimeout(async () => {
+    const [last] = await listBackups();
+    if (!last || Date.now() - new Date(last.created_at).getTime() > 24 * 3600000) runBackup('rattrapage au démarrage');
+  }, 2 * 60 * 1000).unref();
+  console.info(`[sauvegarde] quotidienne à 03:00 dans ${config.backupDir}`);
 }
 
 async function shutdown() {

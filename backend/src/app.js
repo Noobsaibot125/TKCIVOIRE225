@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import { config, ROOT_DIR } from './config.js';
 import { loadUser, csrfGuard } from './middleware/auth.js';
 import { errorHandler } from './utils/errors.js';
+import { pool } from './db.js';
 import authRoutes from './routes/auth.js';
 import publicRoutes from './routes/public.js';
 import meRoutes from './routes/me.js';
@@ -43,7 +44,15 @@ export function createApp() {
   api.use(rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Trop de requêtes.' } }));
   api.use(csrfGuard);
   api.use(loadUser);
-  api.get('/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+  // Santé : vérifie aussi la base (503 si elle ne répond pas) → utilisable par Railway et UptimeRobot
+  api.get('/health', async (req, res) => {
+    try {
+      await pool.query('SELECT 1');
+      res.json({ ok: true, db: true, time: new Date().toISOString() });
+    } catch {
+      res.status(503).json({ ok: false, db: false, time: new Date().toISOString() });
+    }
+  });
   api.use('/auth', authRoutes);
   api.use('/me', meRoutes);
   api.use('/admin', adminRoutes);

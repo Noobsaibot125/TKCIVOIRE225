@@ -43,6 +43,8 @@ const ACTION_LABELS = {
   'bracket.participant_added': 'Joueur ajouté au bracket',
   'bracket.participants_added': 'Joueurs ajoutés au bracket',
   'settings.updated': 'Paramètres modifiés',
+  'backup.created': 'Sauvegarde de la base créée',
+  'backup.downloaded': 'Sauvegarde téléchargée',
   'user.signup': 'Nouveau compte',
   'user.login': 'Connexion',
   'user.password_changed': 'Mot de passe changé',

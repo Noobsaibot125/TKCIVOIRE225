@@ -64,6 +64,12 @@ export const config = {
   },
   uploadDir: path.resolve(ROOT_DIR, process.env.UPLOAD_DIR || 'uploads'),
   uploadMaxMb: int(process.env.UPLOAD_MAX_MB, 5),
+  // Sauvegardes quotidiennes de la base : à côté du dossier des fichiers (même volume persistant)
+  backupDir: path.resolve(ROOT_DIR, process.env.BACKUP_DIR || path.join(path.dirname(path.resolve(ROOT_DIR, process.env.UPLOAD_DIR || 'uploads')), 'backups')),
+  backupKeepDays: int(process.env.BACKUP_KEEP_DAYS, 14),
+  // Railway : chemin du volume attaché au service (absent = disque effacé à chaque déploiement)
+  railway: Boolean(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID),
+  volumePath: process.env.RAILWAY_VOLUME_MOUNT_PATH || '',
   timezone: 'Africa/Abidjan',
 };
 

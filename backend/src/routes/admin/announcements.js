@@ -2,6 +2,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
+import { optimizeUpload } from '../../utils/images.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import { query, one } from '../../db.js';
@@ -78,6 +79,7 @@ function serialize(a) {
 router.post(
   '/upload',
   withImage,
+  optimizeUpload('announcement'),
   ah(async (req, res) => {
     if (!req.file) throw badRequest('Aucune image reçue.');
     const url = `/uploads/announcements/${req.file.filename}`;
