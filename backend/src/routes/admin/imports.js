@@ -7,6 +7,7 @@ import { audit } from '../../utils/misc.js';
 import { assertTournamentAccess, requirePermission, requireRole } from '../../middleware/auth.js';
 import * as startgg from '../../integrations/startgg.js';
 import * as challonge from '../../integrations/challonge.js';
+import { listSceneTournaments, startSceneImport, startRecheckAll, currentJob } from '../../services/sceneImport.js';
 import { approveClaim, challongeKeyFor, importTournament, previewFromUrl, startggTokenFor, syncAll, syncTournament } from '../../services/importer.js';
 
 const router = Router();
@@ -75,6 +76,48 @@ router.patch(
     const { auto_sync } = z.object({ auto_sync: z.boolean() }).parse(req.body);
     await query('UPDATE tournaments SET auto_sync = ? WHERE id = ?', [auto_sync ? 1 : 0, req.params.id]);
     res.json({ ok: true });
+  }),
+);
+
+// ---------- Scène ivoirienne : tous les tournois TEKKEN de Côte d'Ivoire sur start.gg (admins) ----------
+
+const yearSchema = z.coerce.number().int().min(2020).max(2100);
+
+router.get(
+  '/scene',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const year = yearSchema.parse(req.query.year ?? new Date().getUTCFullYear());
+    res.json({ year, items: await listSceneTournaments(year), job: currentJob() });
+  }),
+);
+
+router.post(
+  '/scene/import',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const { year, event_ids } = z.object({ year: yearSchema, event_ids: z.array(z.string().max(40)).min(1).max(60) }).parse(req.body);
+    const job = await startSceneImport(req.user, year, event_ids, req);
+    await audit(req, 'scene.import_started', 'tournament', null, { year, count: job.total });
+    res.status(202).json({ job });
+  }),
+);
+
+router.post(
+  '/scene/recheck',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const job = await startRecheckAll();
+    await audit(req, 'scene.recheck_started', 'tournament', null, { count: job.total });
+    res.status(202).json({ job });
+  }),
+);
+
+router.get(
+  '/scene/job',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    res.json({ job: currentJob() });
   }),
 );
 

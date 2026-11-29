@@ -3,7 +3,9 @@ import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { fmtDateShort } from '../lib/format.js';
 import Icon from '../components/Icon.jsx';
-import { DemoBadge, Empty, ErrorBox, Loading } from '../components/ui.jsx';
+import { DemoBadge, Empty, ErrorBox, Loading, Pagination } from '../components/ui.jsx';
+
+const PER_PAGE = 10;
 
 const ordinal = (n) => (n === 1 ? '1er' : `${n}e`);
 
@@ -16,6 +18,17 @@ export default function Results() {
   const mine = isOrg && params.get('vue') !== 'tous';
   const { data, loading, error, reload } = useFetch(user === undefined ? null : `/results${mine ? '?mine=1' : ''}`, [user?.id, mine]);
   const setView = (v) => setParams(v === 'tous' ? { vue: 'tous' } : {}, { replace: true });
+  // 10 tournois par page
+  const all = data?.results || [];
+  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Number(params.get('page')) || 1));
+  const setPage = (p) => {
+    const next = new URLSearchParams(params);
+    if (p > 1) next.set('page', String(p));
+    else next.delete('page');
+    setParams(next, { replace: true });
+  };
+  const shown = all.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   return (
     <main className="main">
@@ -42,7 +55,7 @@ export default function Results() {
             <Empty title="Aucun résultat publié">Les résultats apparaîtront ici après les premiers tournois.</Empty>
           ))}
         <div className="tlist">
-          {data?.results.map((r) => (
+          {shown.map((r) => (
             <Link to={`/tournois/${r.slug}`} className="event" key={r.id}>
               <div className={`eventtop ${r.poster_url ? 'has-img' : ''}`} style={{ minHeight: 96, ...(r.poster_url ? { backgroundImage: `url(${r.poster_url})` } : {}) }}>
                 <div className="row" style={{ gap: 6 }}>
@@ -79,6 +92,7 @@ export default function Results() {
             </Link>
           ))}
         </div>
+        <Pagination page={page} pages={pages} onChange={setPage} label="Pages des résultats" />
       </div>
     </main>
   );

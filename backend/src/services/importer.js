@@ -312,7 +312,7 @@ export async function importTournament(user, { url, eventId }, req) {
  * Crée le tournoi local d'un événement distant déjà récupéré (import par lien ou découverte
  * automatique). Les nouveaux tournois à venir sont ensuite annoncés à tous les gamers.
  */
-export async function importRemoteEvent(user, provider, remote, event, { via = 'auto', req = SYSTEM, auto = false } = {}) {
+export async function importRemoteEvent(user, provider, remote, event, { via = 'auto', req = SYSTEM, auto = false, organizerName = null } = {}) {
   if (await one('SELECT id FROM tournaments WHERE source = ? AND external_id = ?', [provider, event.id])) {
     throw conflict('Ce tournoi a déjà été importé.');
   }
@@ -334,7 +334,7 @@ export async function importRemoteEvent(user, provider, remote, event, { via = '
     registration_deadline: toSqlDate(deadline),
     venue: remote.venue,
     address: remote.address,
-    organizer_name: profile?.organization_name || profile?.gamertag || null,
+    organizer_name: (organizerName || profile?.organization_name || profile?.gamertag || '').slice(0, 120) || null,
     external_link: remote.url,
     status,
     source: provider,
@@ -425,10 +425,36 @@ async function syncEntrants(t, entrants) {
 // Synchronisation (planificateur + bouton « Synchroniser »)
 // ---------------------------------------------------------------------------
 
-async function importResults(t, standings, provider) {
+/** Utilisateur déjà connu pour un joueur importé (sans créer de profil). */
+async function findPlayer(provider, standing) {
+  const id = await one('SELECT user_id FROM external_identities WHERE provider = ? AND external_key = ?', [provider, standing.key]);
+  if (id) return id.user_id;
+  if (provider === 'startgg' && standing.key.startsWith('player:')) {
+    const acc = await one("SELECT user_id FROM external_accounts WHERE provider = 'startgg' AND external_player_id = ?", [standing.key.slice(7)]);
+    if (acc) return acc.user_id;
+  }
+  return null;
+}
+
+/**
+ * Enregistre le classement final importé.
+ * Règle : seuls les joueurs qui ont RÉELLEMENT joué (au moins un match non DQ) sont classés, marqués
+ * présents et donc éligibles aux points. Un joueur DQ sans avoir joué est marqué absent, sans résultat.
+ * (standing.played === undefined : vérification impossible, par ex. Challonge → comportement inchangé)
+ */
+async function importResults(t, standings, provider, { republish = false } = {}) {
   if (!standings.length) return { imported: 0 };
+  const label = PROVIDER_LABEL[provider];
   const rows = [];
-  for (const s of standings) rows.push({ userId: await resolvePlayer(provider, s), placement: s.placement });
+  const absent = [];
+  for (const s of standings) {
+    if (s.played === false) {
+      const uid = await findPlayer(provider, s);
+      absent.push({ userId: uid, name: s.name, placement: s.placement });
+    } else {
+      rows.push({ userId: await resolvePlayer(provider, s), placement: s.placement });
+    }
+  }
   await tx(async (conn) => {
     await conn.query('DELETE FROM tournament_results WHERE tournament_id = ?', [t.id]);
     for (const r of rows) {
@@ -437,13 +463,22 @@ async function importResults(t, standings, provider) {
          ON DUPLICATE KEY UPDATE status = 'confirmed', cancelled_at = NULL`,
         [t.id, r.userId, JSON.stringify({ source: provider })],
       );
-      // Avoir un classement final sur start.gg / Challonge = présence effective au tournoi
+      // A joué au moins un match sur start.gg / Challonge = présence effective au tournoi
       await conn.query(
         `INSERT INTO attendance (tournament_id, user_id, status, validated_by, validated_at, note) VALUES (?,?, 'present', NULL, UTC_TIMESTAMP(), ?)
          ON DUPLICATE KEY UPDATE status = 'present', note = VALUES(note)`,
-        [t.id, r.userId, `Classé sur ${PROVIDER_LABEL[provider]}`],
+        [t.id, r.userId, `A joué sur ${label}`],
       );
       await conn.query('INSERT IGNORE INTO tournament_results (tournament_id, user_id, position) VALUES (?,?,?)', [t.id, r.userId, r.placement]);
+    }
+    // Inscrit mais disqualifié sans jouer : absent, aucun résultat, aucun point
+    for (const a of absent) {
+      if (!a.userId) continue;
+      await conn.query(
+        `INSERT INTO attendance (tournament_id, user_id, status, validated_by, validated_at, note) VALUES (?,?, 'absent', NULL, UTC_TIMESTAMP(), ?)
+         ON DUPLICATE KEY UPDATE status = 'absent', note = VALUES(note)`,
+        [t.id, a.userId, `DQ sur ${label} sans avoir joué`],
+      );
     }
     await conn.query(
       "UPDATE tournaments SET status = 'completed', results_imported_at = UTC_TIMESTAMP() WHERE id = ?",
@@ -453,13 +488,44 @@ async function importResults(t, standings, provider) {
   await syncReminderJobs(t.id);
   const settings = await getSetting('integrations');
   let points = null;
-  if (settings?.auto_publish_imported_results !== false) {
-    await query('UPDATE tournaments SET results_published_at = UTC_TIMESTAMP() WHERE id = ?', [t.id]);
+  if (republish || settings?.auto_publish_imported_results !== false) {
+    await query('UPDATE tournaments SET results_published_at = COALESCE(results_published_at, UTC_TIMESTAMP()) WHERE id = ?', [t.id]);
     await linkTournamentToAnnualSeason(t.id);
     points = await applyTournamentPoints(t.id, null);
   }
-  await audit(SYSTEM, 'results.imported', 'tournament', t.id, { provider, players: rows.length, published: Boolean(points), points });
-  return { imported: rows.length, published: Boolean(points) };
+  await audit(SYSTEM, 'results.imported', 'tournament', t.id, {
+    provider,
+    players: rows.length,
+    dq_without_playing: absent.length,
+    dq_names: absent.slice(0, 40).map((a) => a.name),
+    published: Boolean(points),
+    points,
+  });
+  return { imported: rows.length, dq: absent.length, published: Boolean(points) };
+}
+
+/** Classement final start.gg annoté : played = a joué au moins un match (undefined si invérifiable). */
+async function startggStandingsWithPlay(eventId, token) {
+  const s = await startgg.getEventStandings(eventId, token);
+  const p = await startgg.getEventPlayedPlayers(eventId, token);
+  // Aucun set enregistré (bracket tenu hors start.gg) : impossible de vérifier, on garde tout le monde
+  if (!p.sets) return { ...s, verified: false };
+  return { ...s, verified: true, standings: s.standings.map((x) => ({ ...x, played: p.played.has(x.key) })) };
+}
+
+/**
+ * Revérifie un tournoi start.gg déjà importé avec la règle « a réellement joué » :
+ * résultats, présences et points recalculés. Les tournois saisis à la main ne sont pas concernés.
+ */
+export async function recheckImportedResults(tournamentId) {
+  const t = await one('SELECT * FROM tournaments WHERE id = ?', [tournamentId]);
+  if (!t || t.source !== 'startgg') throw badRequest("Ce tournoi n'est pas un tournoi start.gg.");
+  if (!t.results_imported_at) throw badRequest("Le classement de ce tournoi n'a pas encore été importé.");
+  const token = await startggTokenFor(t.created_by);
+  const s = await startggStandingsWithPlay(t.external_id, token);
+  if (!s.completed) throw badRequest("Ce tournoi n'est pas terminé sur start.gg.");
+  const r = await importResults(t, s.standings, 'startgg', { republish: Boolean(t.results_published_at) });
+  return { ...r, verified: s.verified };
 }
 
 /** Met à jour un tournoi importé ; importe le classement final dès que le tournoi est terminé. */
@@ -478,7 +544,7 @@ export async function syncTournament(tournamentId) {
       if (!event) throw new HttpError(404, "L'événement n'existe plus sur start.gg.");
       deadline = remote.registrationClosesAt;
       if (event.completed && !t.results_imported_at && !t.results_published_at) {
-        const s = await startgg.getEventStandings(t.external_id, token);
+        const s = await startggStandingsWithPlay(t.external_id, token);
         standings = s.standings;
       } else if (!event.completed) {
         entrants = await startgg.getEventEntrants(t.external_id, token);

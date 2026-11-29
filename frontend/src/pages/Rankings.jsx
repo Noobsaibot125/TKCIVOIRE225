@@ -4,7 +4,9 @@ import { api } from '../lib/api.js';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { fmtDateShort, RANKING_TYPES } from '../lib/format.js';
-import { Avatar, DemoBadge, Empty, ErrorBox, Loading, Modal } from '../components/ui.jsx';
+import { Avatar, DemoBadge, Empty, ErrorBox, Loading, Modal, Pagination } from '../components/ui.jsx';
+
+const PER_PAGE = 30;
 import AnnouncementCard from '../components/AnnouncementCard.jsx';
 
 /** UI-04 : classement général / saison / circuit, détail explicable des points. */
@@ -29,7 +31,13 @@ export default function Rankings() {
   const choose = (id) => setParams({ id: String(id) }, { replace: true });
 
   const standings = detail.data?.standings || [];
-  const [leader, ...rest] = standings;
+  // 30 joueurs par page ; le leader reste mis en avant en tête de la première page
+  const pages = Math.max(1, Math.ceil(standings.length / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Number(params.get('page')) || 1));
+  const setPage = (p) => setParams({ ...(selected ? { id: String(selected.id) } : {}), ...(p > 1 ? { page: String(p) } : {}) }, { replace: true });
+  const pageRows = standings.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const leader = page === 1 ? pageRows[0] : null;
+  const rest = page === 1 ? pageRows.slice(1) : pageRows;
 
   return (
     <main className="main narrow">
@@ -134,8 +142,10 @@ export default function Rankings() {
                   </div>
                 </button>
               ))}
+              <Pagination page={page} pages={pages} onChange={setPage} label="Pages du classement" />
             </>
           )}
+          {detail.data && <RankingBasis rule={detail.data.rule} tournaments={detail.data.tournaments || []} />}
           <p className="note" style={{ marginTop: 20 }}>
             {selected.is_demo && <><DemoBadge /> Données fictives. </>}
             {detail.data?.rule ? `Barème : ${detail.data.rule.name}. ` : 'Barème de points à définir par l’organisation. '}
@@ -158,6 +168,86 @@ export default function Rankings() {
       )}
       {explain && <ExplainModal ranking={selected} player={explain} onClose={() => setExplain(null)} />}
     </main>
+  );
+}
+
+const ord = (n) => (n === 1 ? '1re' : `${n}e`);
+const plural = (n, one, many) => (n > 1 ? many : one);
+
+/**
+ * « Sur quoi reposent les points ? » : la règle de présence, le barème complet et la liste des
+ * tournois comptabilisés. Chaque point du classement peut ainsi être justifié publiquement.
+ */
+function RankingBasis({ rule, tournaments }) {
+  const c = rule?.config;
+  const n = tournaments.length;
+  return (
+    <details className="panel ranking-basis" style={{ marginTop: 18 }}>
+      <summary>
+        <b>Sur quoi reposent les points ?</b>
+        <span className="small">
+          {' '}· barème et {n} {plural(n, 'tournoi comptabilisé', 'tournois comptabilisés')}
+        </span>
+      </summary>
+      <ul className="basis-rules">
+        <li>
+          <b>Seuls les joueurs qui ont réellement joué marquent des points</b> : présence pointée par l'organisateur, ou au moins un match
+          joué sur start.gg. Un joueur inscrit puis disqualifié (DQ) sans avoir joué ne marque rien.
+        </li>
+        <li>Les points dépendent de la place finale officielle dans chaque tournoi, selon le barème ci-dessous.</li>
+        <li>Touche un joueur du classement pour voir le détail de ses points, tournoi par tournoi.</li>
+      </ul>
+      {c ? (
+        <>
+          <div className="small" style={{ margin: '12px 0 6px' }}>
+            Barème : <b>{rule.name}</b>
+          </div>
+          <div className="basis-table">
+            {c.points_by_position.map((r) => (
+              <div key={r.from}>
+                <span>{r.from === r.to ? ord(r.from) : `${ord(r.from)} – ${ord(r.to)}`}</span>
+                <b className="mono">{r.points} pts</b>
+              </div>
+            ))}
+            {c.default_points > 0 && (
+              <div>
+                <span>Autres places</span>
+                <b className="mono">{c.default_points} pts</b>
+              </div>
+            )}
+            {c.participation_points > 0 && (
+              <div>
+                <span>Participation sans classement</span>
+                <b className="mono">{c.participation_points} pts</b>
+              </div>
+            )}
+          </div>
+          {c.min_present_players > 0 && <p className="small">Un tournoi ne rapporte des points qu'à partir de {c.min_present_players} joueurs présents.</p>}
+        </>
+      ) : (
+        <p className="small">Barème en cours de définition par l'organisation.</p>
+      )}
+      <div className="small" style={{ margin: '14px 0 6px' }}>
+        Tournois comptabilisés ({n})
+      </div>
+      {n ? (
+        tournaments.map((t) => (
+          <Link className="mini basis-t" key={t.id} to={`/tournois/${t.slug}`}>
+            <div>
+              <b>{t.title}</b>
+              <span className="small">
+                {fmtDateShort(t.starts_at)} · {t.played} {plural(t.played, 'joueur a joué', 'joueurs ont joué')}
+                {t.absent ? ` · ${t.absent} ${plural(t.absent, 'DQ sans jouer exclu', 'DQ sans jouer exclus')}` : ''}
+                {t.source === 'startgg' ? ' · résultats start.gg' : ''}
+              </span>
+            </div>
+            <span className="linkbtn">Voir</span>
+          </Link>
+        ))
+      ) : (
+        <p className="small">Aucun tournoi comptabilisé pour l'instant.</p>
+      )}
+    </details>
   );
 }
 

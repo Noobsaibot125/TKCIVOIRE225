@@ -6,6 +6,7 @@ import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { fmtDateTime } from '../lib/format.js';
 import { AdminHead } from './AdminLayout.jsx';
 import Icon from '../components/Icon.jsx';
+import SceneImport from './SceneImport.jsx';
 import { ErrorBox, Field, Loading, Pill, useToast, PasswordInput } from '../components/ui.jsx';
 
 export const PROVIDERS = { startgg: 'start.gg', challonge: 'Challonge' };
@@ -16,6 +17,7 @@ export default function Import() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const status = useFetch('/integrations/status');
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     const r = params.get('startgg');
@@ -38,6 +40,7 @@ export default function Import() {
       {s && (
         <div className="stack">
           <ByLink status={s} />
+          {isAdmin && <SceneImport />}
           {/* Aucune clé ni jeton n'est demandé aux organisateurs : l'import par lien utilise la configuration
               du serveur. Relier un compte est seulement une option pour LISTER ses tournois. */}
           {(s.startgg.oauth || account('startgg')) && <StartggAccount status={s} account={account('startgg')} reload={status.reload} />}

@@ -123,7 +123,7 @@ export async function removeTournamentPoints(tournamentId) {
 }
 
 /** Classement d'une saison/circuit : rang « 1, 2, 2, 4 » en cas d'égalité. */
-export async function getStandings(seasonId, limit = 200) {
+export async function getStandings(seasonId, limit = 5000) {
   const rows = await query(
     `SELECT pp.user_id, pp.gamertag, pp.display_name, pp.avatar_url, pp.main_character, pp.is_unclaimed,
             SUM(rp.points) AS points,

@@ -199,10 +199,28 @@ router.get(
     if (!season) throw notFound('Classement introuvable.');
     const rule = await one('SELECT name, config FROM ranking_rules WHERE season_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1', [season.id]);
     const standings = await getStandings(season.id);
+    // Transparence : les tournois sur lesquels reposent les points de ce classement
+    const tournaments = await query(
+      `SELECT t.id, t.slug, t.title, t.starts_at, t.source,
+              (SELECT COUNT(*) FROM attendance a WHERE a.tournament_id = t.id AND a.status = 'present') AS played,
+              -- DQ sans avoir joué : chiffre exact enregistré au dernier import du classement start.gg,
+              -- sinon absents pointés par l'organisateur
+              COALESCE(
+                (SELECT JSON_EXTRACT(l.details, '$.dq_without_playing') FROM audit_logs l
+                  WHERE l.action = 'results.imported' AND l.entity_type = 'tournament' AND l.entity_id = CAST(t.id AS CHAR) COLLATE utf8mb4_unicode_ci
+                  ORDER BY l.id DESC LIMIT 1),
+                (SELECT COUNT(*) FROM attendance a WHERE a.tournament_id = t.id AND a.status = 'absent')
+              ) AS absent
+         FROM tournament_rankings tr JOIN public_tournaments t ON t.id = tr.tournament_id
+        WHERE tr.season_id = ? AND t.results_published_at IS NOT NULL AND t.status = 'completed'
+        ORDER BY t.starts_at DESC`,
+      [season.id],
+    );
     res.json({
       ranking: { ...season, is_demo: Boolean(season.is_demo) },
       rule: rule ? { name: rule.name, config: json(rule.config, {}) } : null,
       standings,
+      tournaments: tournaments.map((t) => ({ ...t, played: Number(t.played), absent: Number(t.absent) })),
     });
   }),
 );

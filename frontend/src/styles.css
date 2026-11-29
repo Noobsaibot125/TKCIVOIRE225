@@ -697,3 +697,18 @@ pre.code { background: #0f1116; border: 1px solid var(--line); border-radius: 8p
 .ann-slider .slider-dots button { background: #ffffff33; }
 .ann-slider .slider-dots button.on { background: var(--accent); }
 .ann-slider .slider-arrow { top: 40%; }
+
+/* ---------- Pagination ---------- */
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 18px 0 6px; flex-wrap: wrap; }
+.pager .btn[disabled] { opacity: .4; cursor: default; }
+
+/* ---------- Classement : base des points ---------- */
+.ranking-basis summary { cursor: pointer; list-style: none; }
+.ranking-basis summary::-webkit-details-marker { display: none; }
+.ranking-basis summary::after { content: " ▾"; color: var(--accent); }
+.ranking-basis[open] summary::after { content: " ▴"; }
+.basis-rules { margin: 12px 0 0; padding-left: 18px; color: #c8cdd6; font-size: 13px; display: grid; gap: 6px; }
+.basis-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.basis-table > div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: #171a22; border: 1px solid #2b303b; font-size: 13px; }
+.basis-table b { color: var(--accent); }
+.basis-t { color: inherit; }

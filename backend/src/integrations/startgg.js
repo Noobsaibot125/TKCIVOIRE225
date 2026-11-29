@@ -25,7 +25,18 @@ export function parseStartggUserUrl(input) {
   return m ? m[1].toLowerCase() : null;
 }
 
-export async function gql(query, variables = {}, token = null) {
+// start.gg limite à ~80 requêtes / minute : au plus une requête toutes les 800 ms pour tout le serveur
+const MIN_INTERVAL_MS = 800;
+let nextSlot = 0;
+async function throttle() {
+  const now = Date.now();
+  const wait = Math.max(0, nextSlot - now);
+  nextSlot = Math.max(now, nextSlot) + MIN_INTERVAL_MS;
+  if (wait) await new Promise((r) => setTimeout(r, wait));
+}
+
+export async function gql(query, variables = {}, token = null, attempt = 0) {
+  await throttle();
   const bearer = token || cfg().apiToken;
   if (!bearer) {
     throw new HttpError(
@@ -46,7 +57,14 @@ export async function gql(query, variables = {}, token = null) {
   }
   const body = await res.json().catch(() => ({}));
   if (res.status === 401 || res.status === 403) throw new HttpError(502, 'start.gg a refusé le jeton (expiré ou invalide).');
-  if (res.status === 429) throw new HttpError(503, 'Limite de requêtes start.gg atteinte, réessaie dans une minute.');
+  if (res.status === 429) {
+    // Limite atteinte : on patiente puis on réessaie (2 fois au plus)
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 30000));
+      return gql(query, variables, token, attempt + 1);
+    }
+    throw new HttpError(503, 'Limite de requêtes start.gg atteinte, réessaie dans une minute.');
+  }
   if (!res.ok || body.errors?.length) {
     throw new HttpError(502, `Erreur start.gg : ${body.errors?.[0]?.message || body.message || res.status}`);
   }
@@ -55,7 +73,7 @@ export async function gql(query, variables = {}, token = null) {
 
 const BASE_FIELDS = `
   id slug name startAt endAt registrationClosesAt timezone city venueAddress venueName countryCode isOnline numAttendees
-  primaryContact primaryContactType owner { id }
+  primaryContact primaryContactType owner { id player { gamerTag } }
   images { url type }
   events { id name slug state startAt numEntrants videogame { id name displayName } }`;
 const TOURNAMENT_FIELDS = `${BASE_FIELDS} admins { id }`;
@@ -86,6 +104,7 @@ export function normalizeTournament(t) {
     // Utilisé pour vérifier que l'organisateur qui importe est bien celui du tournoi
     contact: t.primaryContact ? { type: String(t.primaryContactType || '').toLowerCase(), value: String(t.primaryContact).trim() } : null,
     ownerIds: [t.owner?.id, ...(t.admins || []).map((a) => a?.id)].filter(Boolean).map(String),
+    ownerName: t.owner?.player?.gamerTag || null,
     events: (t.events || []).map((e) => ({
       id: String(e.id),
       name: e.name,
@@ -140,6 +159,77 @@ export async function getEventStandings(eventId, token) {
     }
   }
   return { completed: state === 'COMPLETED', state, standings: out };
+}
+
+/**
+ * Joueurs ayant RÉELLEMENT joué dans un événement : au moins un set terminé, non DQ, face à un adversaire.
+ * start.gg attribue une place finale aux joueurs disqualifiés (absents) : on ne doit pas leur donner de points.
+ * @returns { played: Set<clé joueur>, dq: Set<clé joueur>, sets: nombre de sets terminés }
+ */
+export async function getEventPlayedPlayers(eventId, token) {
+  const played = new Set();
+  const dqKeys = new Set();
+  let sets = 0;
+  const keyOf = (slot) => {
+    const p = slot?.entrant?.participants?.[0];
+    if (p?.player?.id) return `player:${p.player.id}`;
+    return slot?.entrant?.name ? `name:${String(slot.entrant.name).toLowerCase()}` : null;
+  };
+  for (let page = 1, total = 1; page <= total && page <= 60; page++) {
+    const data = await gql(
+      `query($id: ID!, $page: Int!) { event(id: $id) { sets(page: $page, perPage: 40, sortType: STANDARD, filters: { state: [3] }) {
+         pageInfo { totalPages }
+         nodes { id displayScore slots { entrant { id name participants { player { id } } } standing { stats { score { value } } } } } } } }`,
+      { id: eventId, page },
+      token,
+    );
+    const conn = data?.event?.sets;
+    if (!conn) break;
+    total = conn.pageInfo?.totalPages || 1;
+    for (const set of conn.nodes || []) {
+      const slots = (set.slots || []).filter((sl) => sl?.entrant);
+      if (slots.length < 2) continue; // exemption (bye)
+      sets++;
+      const scores = slots.map((sl) => sl.standing?.stats?.score?.value);
+      // « DQ » en mot entier dans le score affiché (pas dans un pseudo), ou score -1 côté start.gg
+      const dqText = /(^| |-)DQ($| |-)/.test(set.displayScore || '');
+      const realScores = scores.every((v) => typeof v === 'number' && v >= 0);
+      const isDq = scores.some((v) => typeof v === 'number' && v < 0) || (dqText && !realScores);
+      for (const [i, sl] of slots.entries()) {
+        const k = keyOf(sl);
+        if (!k) continue;
+        if (!isDq) played.add(k);
+        else if (typeof scores[i] === 'number' && scores[i] < 0) dqKeys.add(k);
+        else if (dqText && scores.every((v) => v == null)) dqKeys.add(k);
+      }
+    }
+  }
+  for (const k of played) dqKeys.delete(k); // DQ en cours de tournoi après avoir joué : il a bien joué
+  return { played, dq: dqKeys, sets };
+}
+
+/**
+ * Tournois start.gg d'un pays pour un jeu (par défaut Tekken 8, Côte d'Ivoire) entre deux dates.
+ * Sert à l'admin pour repérer les tournois de la scène qui ne sont pas encore sur le site.
+ */
+export const TEKKEN8_VIDEOGAME_ID = 49783;
+export async function searchTournamentsByCountry({ countryCode = 'CI', videogameId = TEKKEN8_VIDEOGAME_ID, after, before, token = null } = {}) {
+  const out = [];
+  for (let page = 1, total = 1; page <= total && page <= 10; page++) {
+    const data = await gql(
+      `query($p: Int!, $cc: String, $vg: [ID], $a: Timestamp, $b: Timestamp) {
+         tournaments(query: { page: $p, perPage: 40, sortBy: "startAt asc", filter: { countryCode: $cc, videogameIds: $vg, afterDate: $a, beforeDate: $b } }) {
+           pageInfo { totalPages }
+           nodes { ${BASE_FIELDS} } } }`,
+      { p: page, cc: countryCode, vg: [videogameId], a: after ? Math.floor(new Date(after).getTime() / 1000) : null, b: before ? Math.floor(new Date(before).getTime() / 1000) : null },
+      token,
+    );
+    const conn = data?.tournaments;
+    if (!conn) break;
+    total = conn.pageInfo?.totalPages || 1;
+    out.push(...(conn.nodes || []).map(normalizeTournament));
+  }
+  return out;
 }
 
 /** Inscrits d'un événement (toutes les pages) : sert à afficher « inscrit » dans le profil des joueurs liés. */

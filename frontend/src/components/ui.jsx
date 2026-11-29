@@ -180,3 +180,25 @@ export function ToastProvider({ children }) {
   );
 }
 export const useToast = () => useContext(ToastCtx);
+
+/** Pagination simple : « ‹ Précédent · Page 2 / 5 · Suivant › » (rien s'il n'y a qu'une page). */
+export function Pagination({ page, pages, onChange, label = 'Pagination' }) {
+  if (pages <= 1) return null;
+  const go = (p) => {
+    onChange(Math.min(pages, Math.max(1, p)));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  return (
+    <nav className="pager" aria-label={label}>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => go(page - 1)} disabled={page <= 1}>
+        ‹ Précédent
+      </button>
+      <span className="small" aria-live="polite">
+        Page <b>{page}</b> / {pages}
+      </span>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => go(page + 1)} disabled={page >= pages}>
+        Suivant ›
+      </button>
+    </nav>
+  );
+}
