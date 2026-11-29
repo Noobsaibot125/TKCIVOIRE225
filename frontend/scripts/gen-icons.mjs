@@ -35,4 +35,25 @@ await icon(512, 0.9, 'icon-512.png');
 await icon(512, 0.7, 'icon-maskable-512.png');
 await icon(180, 0.88, 'apple-touch-icon.png');
 await icon(64, 1, 'favicon-64.png', { r: 0, g: 0, b: 0, alpha: 0 });
+
+// 3) Image d'aperçu pour les partages (WhatsApp, Facebook, Telegram, X…) : 1200x630,
+//    logo centré sur fond sombre avec une légère lueur verte/orange. JPEG < 300 Ko.
+const OG_W = 1200;
+const OG_H = 630;
+const glow = Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}">
+     <defs>
+       <radialGradient id="g1" cx="22%" cy="100%" r="70%"><stop offset="0" stop-color="#3db51e" stop-opacity=".35"/><stop offset="1" stop-color="#3db51e" stop-opacity="0"/></radialGradient>
+       <radialGradient id="g2" cx="85%" cy="0%" r="65%"><stop offset="0" stop-color="#f0902a" stop-opacity=".30"/><stop offset="1" stop-color="#f0902a" stop-opacity="0"/></radialGradient>
+     </defs>
+     <rect width="100%" height="100%" fill="#090A0E"/>
+     <rect width="100%" height="100%" fill="url(#g1)"/>
+     <rect width="100%" height="100%" fill="url(#g2)"/>
+   </svg>`,
+);
+const ogLogo = await sharp(trimmed.data).resize({ height: 400, fit: 'inside' }).toBuffer();
+await sharp(glow)
+  .composite([{ input: ogLogo, gravity: 'center' }])
+  .jpeg({ quality: 88 })
+  .toFile(path.join(pub, 'brand/og-image.jpg'));
 console.log(`Logo ${W}x${H} recadré, icônes générées dans public/icons`);
