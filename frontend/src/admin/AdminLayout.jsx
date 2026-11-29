@@ -60,17 +60,17 @@ export default function AdminLayout() {
   return (
     <div className="admin">
       <header className="adminbar">
-        <div className="row" style={{ gap: 12 }}>
+        <div className="row adminbar-left" style={{ gap: 12 }}>
           <button className="circlebtn admin-mobile-menu" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}>
             <Icon name={open ? 'x' : 'menu'} size={17} />
           </button>
           <Brand suffix="Administration" />
         </div>
-        <div className="row" style={{ gap: 12 }}>
-          <Link to="/" className="small" style={{ color: '#9aa2af' }}>
+        <div className="row adminbar-right" style={{ gap: 12 }}>
+          <Link to="/" className="small adminbar-site" style={{ color: '#9aa2af' }}>
             Voir le site
           </Link>
-          <span className="pill grey">{ROLE_LABELS[user.role]}</span>
+          <span className="pill grey adminbar-role">{ROLE_LABELS[user.role]}</span>
           <UserMenu />
         </div>
       </header>

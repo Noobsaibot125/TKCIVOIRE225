@@ -679,3 +679,21 @@ pre.code { background: #0f1116; border: 1px solid var(--line); border-radius: 8p
 .lightbox-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .lightbox-bar b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lightbox-img { display: block; max-width: 100%; max-height: calc(92vh - 76px); object-fit: contain; border-radius: 8px; margin: 0 auto; background: #090a0e; }
+
+
+/* ---------- Barre d'administration sur mobile : une seule ligne, rien ne déborde ---------- */
+.adminbar-left, .adminbar-right { flex-wrap: nowrap; min-width: 0; }
+.adminbar .brand { min-width: 0; }
+@media (max-width: 899px) {
+  .adminbar { padding: 0 12px; }
+  .adminbar-site, .adminbar-role, .adminbar .brandname { display: none; }
+  .adminbar .brand-logo { height: 40px; max-width: 46vw; object-fit: contain; }
+}
+
+/* ---------- Annonces en slider ---------- */
+.ann-slider .slider-track { align-items: flex-start; border-radius: 14px; }
+.ann-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.ann-slider .slider-dots { position: static; margin-top: 10px; }
+.ann-slider .slider-dots button { background: #ffffff33; }
+.ann-slider .slider-dots button.on { background: var(--accent); }
+.ann-slider .slider-arrow { top: 40%; }

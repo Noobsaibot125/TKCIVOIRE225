@@ -35,6 +35,72 @@ function orderForSlider(list) {
 }
 
 const AUTOPLAY_MS = 6000;
+const ANN_AUTOPLAY_MS = 7000;
+
+/** Annonces : une à la fois, défilement auto toutes les quelques secondes, ou au doigt / aux flèches / aux points. */
+function AnnouncementSlider({ items }) {
+  const track = useRef(null);
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  const goTo = useCallback(
+    (i) => {
+      const el = track.current;
+      if (!el) return;
+      const n = (i + items.length) % items.length;
+      el.scrollTo({ left: n * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' });
+      setIndex(n);
+    },
+    [items.length, reduced],
+  );
+  const onScroll = () => {
+    const el = track.current;
+    if (el) setIndex(Math.round(el.scrollLeft / el.clientWidth));
+  };
+  useEffect(() => {
+    if (items.length < 2 || paused || reduced) return undefined;
+    const t = setTimeout(() => goTo(index + 1), ANN_AUTOPLAY_MS);
+    return () => clearTimeout(t);
+  }, [index, paused, reduced, items.length, goTo]);
+
+  return (
+    <section
+      className="slider ann-slider"
+      aria-roledescription="carrousel"
+      aria-label="Annonces"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      onTouchStart={() => setPaused(true)}
+      onTouchEnd={() => setPaused(false)}
+    >
+      <div className="slider-track" ref={track} onScroll={onScroll}>
+        {items.map((a, i) => (
+          <div className="ann-slide" key={a.id} aria-roledescription="diapositive" aria-label={`${i + 1} sur ${items.length}`}>
+            <AnnouncementCard item={a} />
+          </div>
+        ))}
+      </div>
+      {items.length > 1 && (
+        <>
+          <button type="button" className="slider-arrow prev" onClick={() => goTo(index - 1)} aria-label="Annonce précédente">
+            <Icon name="chevronLeft" size={18} />
+          </button>
+          <button type="button" className="slider-arrow next" onClick={() => goTo(index + 1)} aria-label="Annonce suivante">
+            <Icon name="chevronRight" size={18} />
+          </button>
+          <div className="slider-dots" role="tablist" aria-label="Choisir une annonce">
+            {items.map((a, i) => (
+              <button key={a.id} type="button" role="tab" aria-selected={i === index} aria-label={`Annonce ${i + 1}`} className={i === index ? 'on' : ''} onClick={() => goTo(i)} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 /** Slider des tournois en cours / à venir (défilement auto, flèches, points, balayage). */
 function HeroSlider({ slides }) {
@@ -183,16 +249,9 @@ export default function Home() {
       {ann.data?.announcements?.length > 0 && (
         <>
           <div className="sectionrow">
-            <strong>Annonces & Classements</strong>
-            <Link to="/classements" className="linkbtn">
-              Classements →
-            </Link>
+            <strong>Annonces</strong>
           </div>
-          <div className="ann-grid">
-            {ann.data.announcements.map((a) => (
-              <AnnouncementCard key={a.id} item={a} />
-            ))}
-          </div>
+          <AnnouncementSlider items={ann.data.announcements} />
         </>
       )}
 
