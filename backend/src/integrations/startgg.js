@@ -140,7 +140,7 @@ export async function getEventStandings(eventId, token) {
     const data = await gql(
       `query($id: ID!, $page: Int!) { event(id: $id) { id state numEntrants
          standings(query: { page: $page, perPage: 64 }) { pageInfo { totalPages }
-           nodes { placement entrant { id name participants { gamerTag player { id gamerTag } user { id slug } } } } } } }`,
+           nodes { placement entrant { id name participants { gamerTag player { id gamerTag } user { id slug location { country } } } } } } } }`,
       { id: eventId, page },
       token,
     );
@@ -155,6 +155,8 @@ export async function getEventStandings(eventId, token) {
         name: p.player?.gamerTag || p.gamerTag || n.entrant?.name || 'Joueur',
         key: playerId ? `player:${playerId}` : `name:${String(n.entrant?.name || '').toLowerCase()}`,
         startggUserId: p.user?.id ? String(p.user.id) : null,
+        // Pays du profil start.gg (null : non renseigné ou joueur sans compte start.gg)
+        country: p.user?.location?.country || null,
       });
     }
   }
@@ -289,7 +291,7 @@ export async function getTournamentsByOwner(userId, token, { perPage = 25, maxPa
 /** Compte connecté + tournois qu'il administre. */
 export async function getCurrentUser(token, { withTournaments = false } = {}) {
   const data = await gql(
-    `query { currentUser { id slug player { id gamerTag }
+    `query { currentUser { id slug location { country } player { id gamerTag }
       ${withTournaments ? `tournaments(query: { perPage: 40, page: 1, filter: { tournamentView: "admin" } }) { nodes { ${BASE_FIELDS} } }` : ''} } }`,
     {},
     token,
@@ -301,6 +303,7 @@ export async function getCurrentUser(token, { withTournaments = false } = {}) {
     slug: u.slug,
     playerId: u.player?.id ? String(u.player.id) : null,
     gamerTag: u.player?.gamerTag || null,
+    country: u.location?.country || null,
     tournaments: (u.tournaments?.nodes || []).map(normalizeTournament),
   };
 }
@@ -357,9 +360,14 @@ export async function getUserBio(slug, token) {
 }
 
 export async function getUserBySlug(slug, token) {
-  const data = await gql(`query($slug: String!) { user(slug: $slug) { id slug player { id gamerTag } } }`, { slug }, token);
+  const data = await gql(`query($slug: String!) { user(slug: $slug) { id slug location { country } player { id gamerTag } } }`, { slug }, token);
   if (!data?.user) throw new HttpError(404, 'Profil start.gg introuvable.');
-  return { userId: String(data.user.id), playerId: data.user.player?.id ? String(data.user.player.id) : null, gamerTag: data.user.player?.gamerTag };
+  return {
+    userId: String(data.user.id),
+    playerId: data.user.player?.id ? String(data.user.player.id) : null,
+    gamerTag: data.user.player?.gamerTag,
+    country: data.user.location?.country || null,
+  };
 }
 
 // ---------- OAuth ----------

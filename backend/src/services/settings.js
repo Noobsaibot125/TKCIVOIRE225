@@ -3,7 +3,7 @@ import { query, json } from '../db.js';
 const DEFAULTS = {
   default_reminders: [],
   default_registration_fields: { display_name: 'optional', discord: 'optional', phone: 'hidden', note: 'hidden' },
-  rankings: { general_enabled: true, disclaimer: '' },
+  rankings: { general_enabled: true, disclaimer: '', include_unknown_country: false },
   privacy_text: '',
   home: { eyebrow: 'La communauté en mouvement', title: 'Le combat continue.', subtitle: '' },
 };

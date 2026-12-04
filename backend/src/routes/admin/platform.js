@@ -67,7 +67,7 @@ const settingsSchema = z
   .object({
     default_reminders: z.array(reminderDefault).max(10),
     default_registration_fields: z.object({ display_name: fieldMode, discord: fieldMode, phone: fieldMode, note: fieldMode }),
-    rankings: z.object({ general_enabled: z.boolean(), disclaimer: z.string().max(300) }),
+    rankings: z.object({ general_enabled: z.boolean(), disclaimer: z.string().max(300), include_unknown_country: z.boolean().optional() }),
     privacy_text: z.string().max(10000),
     home: z.object({ eyebrow: z.string().max(80), title: z.string().max(80), subtitle: z.string().max(300) }),
   })

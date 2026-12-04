@@ -17,6 +17,7 @@ export default function RankingsAdmin() {
   const [season, setSeason] = useState(null);
   const [rule, setRule] = useState(null);
   const [entries, setEntries] = useState(null);
+  const [countriesOpen, setCountriesOpen] = useState(false);
 
   const saveSeason = async () => {
     try {
@@ -46,7 +47,12 @@ export default function RankingsAdmin() {
       <AdminHead
         title="Saisons & barèmes"
         sub="Aucun barème chiffré n'est imposé : chaque classement a sa propre règle, modifiable et historisée."
-        actions={<button className="btn btn-primary" onClick={() => setSeason({ name: '', type: 'season', description: '', starts_on: '', ends_on: '', status: 'draft' })}><Icon name="plus" size={14} /> Nouveau classement</button>}
+        actions={
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-sm" onClick={() => setCountriesOpen(true)}>Pays (Côte d'Ivoire)</button>
+            <button className="btn btn-primary" onClick={() => setSeason({ name: '', type: 'season', description: '', starts_on: '', ends_on: '', status: 'draft' })}><Icon name="plus" size={14} /> Nouveau classement</button>
+          </div>
+        }
       />
       <ErrorBox error={error} onRetry={reload} />
       {loading && <Loading />}
@@ -139,6 +145,7 @@ export default function RankingsAdmin() {
       )}
 
       {entries && <EntriesModal data={entries} onClose={() => setEntries(null)} reload={() => openEntries(entries.s)} />}
+      {countriesOpen && <CountriesModal onClose={() => setCountriesOpen(false)} />}
     </>
   );
 }
@@ -198,6 +205,107 @@ function EntriesModal({ data, onClose, reload }) {
           </div>
         ))}
       </div>
+    </Modal>
+  );
+}
+
+const NAT_LABELS = { auto: 'Auto', include: 'Inclus', exclude: 'Exclu' };
+
+function CountriesModal({ onClose }) {
+  const toast = useToast();
+  const { data, loading, error, reload } = useFetch('/admin/rankings/countries');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      const r = await api.post('/admin/rankings/countries/refresh');
+      toast(`Pays mis à jour : ${r.ivorian} Côte d'Ivoire, ${r.other} autres pays, ${r.unknown} non renseignés.`);
+      reload();
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const toggleUnknown = async (v) => {
+    try {
+      await api.put('/admin/rankings/countries/options', { include_unknown_country: v });
+      toast('Réglage enregistré.');
+      reload();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
+  const setDecision = async (p, national_ranking) => {
+    try {
+      await api.patch(`/admin/rankings/countries/${p.user_id}`, { national_ranking });
+      toast(`${p.gamertag} : ${NAT_LABELS[national_ranking]}.`);
+      reload();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
+  const st = data?.stats;
+  return (
+    <Modal title="Éligibilité au classement (Côte d'Ivoire)" onClose={onClose}>
+      <p className="small" style={{ marginTop: 0 }}>
+        Seuls les joueurs de Côte d'Ivoire (pays start.gg « Ivory Coast » ou membres inscrits) apparaissent dans les classements.
+        Les résultats individuels des tournois restent visibles pour tous.
+      </p>
+      <ErrorBox error={error} onRetry={reload} />
+      {loading && <Loading />}
+      {st && (
+        <>
+          <div className="panel" style={{ marginBottom: 12 }}>
+            <div className="between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <div className="small">
+                <b>{st.eligible}</b> classé(s) sur {st.ranked} · {st.ivorian} Côte d'Ivoire · {st.foreign_players} autre(s) pays · {st.unknown} sans pays
+              </div>
+              <button className="btn btn-sm btn-primary" disabled={refreshing} onClick={refresh}>
+                {refreshing ? 'Vérification start.gg…' : 'Actualiser depuis start.gg'}
+              </button>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <Switch
+                label="Inclure les profils importés sans pays"
+                help="Si activé, un joueur importé dont le pays n'est pas renseigné sur start.gg apparaît dans le classement."
+                checked={Boolean(data.include_unknown_country)}
+                onChange={toggleUnknown}
+              />
+            </div>
+          </div>
+          <div className="small" style={{ marginBottom: 6 }}>
+            Joueurs hors Côte d'Ivoire, sans pays ou forcés ({data.players.length})
+          </div>
+          {!data.players.length && <p className="small">Aucun joueur à vérifier.</p>}
+          {data.players.map((p) => (
+            <div className="mini" key={p.user_id}>
+              <div>
+                <b>{p.gamertag}</b>{' '}
+                <span className={`pill ${p.eligible ? 'green' : 'grey'}`}>{p.eligible ? 'Classé' : 'Exclu'}</span>
+                <span className="small">
+                  {p.country || 'Pays non renseigné'} · {p.points} pts{p.is_unclaimed ? ' · importé' : ' · membre'}
+                </span>
+              </div>
+              <select
+                className="input"
+                style={{ width: 110, padding: '4px 8px' }}
+                value={p.national_ranking}
+                onChange={(e) => setDecision(p, e.target.value)}
+                aria-label={`Décision pour ${p.gamertag}`}
+              >
+                <option value="auto">Auto</option>
+                <option value="include">Inclure</option>
+                <option value="exclude">Exclure</option>
+              </select>
+            </div>
+          ))}
+        </>
+      )}
     </Modal>
   );
 }

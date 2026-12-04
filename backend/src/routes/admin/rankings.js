@@ -5,16 +5,69 @@ import { ah, badRequest, notFound } from '../../utils/errors.js';
 import { audit } from '../../utils/misc.js';
 import { requireRole } from '../../middleware/auth.js';
 import { normalizeRuleConfig, getStandings, applyTournamentPoints } from '../../services/ranking.js';
+import { countryStats, nationalRankingSql, playersToReview, rankingCountryOptions, syncPlayerCountries } from '../../services/countries.js';
+import { getSetting, setSetting } from '../../services/settings.js';
 
 const router = Router();
+
+// ---------- Classement réservé aux joueurs de Côte d'Ivoire ----------
+
+router.get(
+  '/countries',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const [stats, players, opts] = await Promise.all([countryStats(), playersToReview(), rankingCountryOptions()]);
+    res.json({ stats, players, include_unknown_country: opts.includeUnknown });
+  }),
+);
+
+// Relit le pays de tous les joueurs classés sur leur profil start.gg
+router.post(
+  '/countries/refresh',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const result = await syncPlayerCountries({ staleDays: 0, limit: 3000 });
+    await audit(req, 'ranking.countries_refreshed', 'ranking_season', null, result);
+    res.json(result);
+  }),
+);
+
+router.put(
+  '/countries/options',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const d = z.object({ include_unknown_country: z.boolean() }).parse(req.body);
+    const current = await getSetting('rankings');
+    await setSetting('rankings', { ...current, include_unknown_country: d.include_unknown_country }, req.user.id);
+    await audit(req, 'settings.updated', 'settings', null, { keys: ['rankings'], include_unknown_country: d.include_unknown_country });
+    res.json({ ok: true });
+  }),
+);
+
+router.patch(
+  '/countries/:userId',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const d = z.object({ national_ranking: z.enum(['auto', 'include', 'exclude']) }).parse(req.body);
+    const p = await one('SELECT user_id, gamertag, country, national_ranking FROM profiles WHERE user_id = ?', [req.params.userId]);
+    if (!p) throw notFound('Joueur introuvable.');
+    await query('UPDATE profiles SET national_ranking = ? WHERE user_id = ?', [d.national_ranking, p.user_id]);
+    await audit(req, 'ranking.national_eligibility', 'user', p.user_id, { gamertag: p.gamertag, country: p.country, before: p.national_ranking, after: d.national_ranking });
+    res.json({ ok: true });
+  }),
+);
 
 router.get(
   '/',
   ah(async (req, res) => {
+    const national = nationalRankingSql('pr', { memberSql: "u.status = 'active'", ...(await rankingCountryOptions()) });
     const seasons = await query(
       `SELECT s.*,
               (SELECT COUNT(*) FROM tournament_rankings tr WHERE tr.season_id = s.id) AS tournaments,
-              (SELECT COUNT(DISTINCT user_id) FROM ranking_points rp WHERE rp.season_id = s.id) AS players
+              (SELECT COUNT(DISTINCT rp.user_id) FROM ranking_points rp
+                 JOIN profiles pr ON pr.user_id = rp.user_id
+                 JOIN users u ON u.id = rp.user_id AND u.status IN ('active','unclaimed')
+                WHERE rp.season_id = s.id AND ${national}) AS players
          FROM ranking_seasons s ORDER BY FIELD(s.status,'active','draft','closed'), s.id DESC`,
     );
     const rules = await query('SELECT * FROM ranking_rules WHERE is_active = 1');

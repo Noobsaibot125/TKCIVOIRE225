@@ -5,6 +5,7 @@ import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { fmtDateShort, RANKING_TYPES } from '../lib/format.js';
 import { Avatar, DemoBadge, Empty, ErrorBox, Loading, Modal, Pagination } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 
 const PER_PAGE = 30;
 import AnnouncementCard from '../components/AnnouncementCard.jsx';
@@ -191,6 +192,10 @@ function RankingBasis({ rule, tournaments }) {
       </summary>
       <ul className="basis-rules">
         <li>
+          <b>Classement réservé aux joueurs de Côte d'Ivoire</b> : seuls les joueurs dont le pays est la Côte d'Ivoire sur start.gg (ou membres
+          inscrits sur la plateforme) figurent dans ce classement. Les résultats de chaque tournoi restent ouverts à tous les participants.
+        </li>
+        <li>
           <b>Seuls les joueurs qui ont réellement joué marquent des points</b> : présence pointée par l'organisateur, ou au moins un match
           joué sur start.gg. Un joueur inscrit puis disqualifié (DQ) sans avoir joué ne marque rien.
         </li>
@@ -335,10 +340,15 @@ function ExplainModal({ ranking, player, onClose }) {
           <b className="mono">{e.points > 0 ? `+${e.points}` : e.points}</b>
         </div>
       ))}
-      <div className="row" style={{ marginTop: 14 }}>
+      <div className="row" style={{ marginTop: 14, flexWrap: 'wrap' }}>
         <Link to={`/joueurs/${encodeURIComponent(player.gamertag)}`} className="btn btn-sm" onClick={onClose}>
           Profil du joueur
         </Link>
+        {player.startgg_url && (
+          <a href={player.startgg_url} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost">
+            Profil start.gg <Icon name="external" size={13} />
+          </a>
+        )}
       </div>
     </Modal>
   );

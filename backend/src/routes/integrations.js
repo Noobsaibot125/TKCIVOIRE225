@@ -272,8 +272,8 @@ router.post(
         { verify: 'Code introuvable' },
       );
     }
-    const { gamerTag, userId: startggUserId } = await startgg.getUserBySlug(slug).catch(() => ({}));
-    await approveClaim({ ...c, gamertag: gamerTag, startgg_user_id: startggUserId }, req, 'bio_code');
+    const { gamerTag, userId: startggUserId, country } = await startgg.getUserBySlug(slug).catch(() => ({}));
+    await approveClaim({ ...c, gamertag: gamerTag, startgg_user_id: startggUserId, country }, req, 'bio_code');
     // Organisateur : ses tournois start.gg sont recherchés et publiés tout de suite
     let discovered = [];
     if (['organizer', 'admin'].includes(req.user.role)) {
@@ -347,9 +347,9 @@ router.post(
       throw badRequest(left > 0 ? `Code incorrect. Il te reste ${left} essai(s).` : 'Code incorrect. Entre à nouveau ton mot de passe pour recevoir un nouveau code.', { code: 'Code incorrect' });
     }
     const slug = /start\.gg\/(user\/[a-z0-9]+)/i.exec(c.profile_ref || '')?.[1];
-    const { gamerTag, userId: startggUserId } = slug ? await startgg.getUserBySlug(slug).catch(() => ({})) : {};
+    const { gamerTag, userId: startggUserId, country } = slug ? await startgg.getUserBySlug(slug).catch(() => ({})) : {};
     await query('UPDATE identity_claims SET otp_hash = NULL, otp_salt = NULL WHERE id = ?', [c.id]);
-    await approveClaim({ ...c, gamertag: gamerTag, startgg_user_id: startggUserId }, req, 'password_otp');
+    await approveClaim({ ...c, gamertag: gamerTag, startgg_user_id: startggUserId, country }, req, 'password_otp');
     // Organisateur : ses tournois start.gg sont recherchés et publiés tout de suite
     let discovered = [];
     if (['organizer', 'admin'].includes(req.user.role)) {

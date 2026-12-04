@@ -11,6 +11,7 @@ import * as startgg from '../integrations/startgg.js';
 import * as challonge from '../integrations/challonge.js';
 import { ensureDefaultReminders, syncReminderJobs } from './reminders.js';
 import { applyTournamentPoints } from './ranking.js';
+import { setPlayerCountry } from './countries.js';
 import { linkTournamentToAnnualSeason } from './seasons.js';
 import { getSetting } from './settings.js';
 
@@ -66,6 +67,7 @@ export async function saveStartggAccount(userId, tokens, me) {
        display_name = VALUES(display_name), access_token = VALUES(access_token), refresh_token = VALUES(refresh_token), token_expires_at = VALUES(token_expires_at)`,
     [userId, me.userId, me.playerId, me.slug, me.gamerTag, encrypt(tokens.accessToken), encrypt(tokens.refreshToken), toSqlDate(tokens.expiresAt)],
   );
+  if (me.country !== undefined) await setPlayerCountry(userId, me.country);
 }
 
 // ---------------------------------------------------------------------------
@@ -126,6 +128,13 @@ export async function mergeImportedPlayer(ghostId, realId, req = SYSTEM) {
     }
     await conn.query('UPDATE ranking_points SET user_id = ? WHERE user_id = ?', [realId, ghostId]);
     await conn.query('UPDATE external_identities SET user_id = ? WHERE user_id = ?', [realId, ghostId]);
+    // Pays start.gg connu sur le profil importé : conservé si le compte réel n'en a pas encore
+    await conn.query(
+      `UPDATE profiles r JOIN profiles g ON g.user_id = ?
+          SET r.country = g.country, r.country_checked_at = g.country_checked_at
+        WHERE r.user_id = ? AND r.country IS NULL AND g.country IS NOT NULL`,
+      [ghostId, realId],
+    );
     await conn.query('DELETE FROM users WHERE id = ?', [ghostId]);
   });
   await audit(req, 'player.merged', 'user', realId, { imported_profile: ghostId });
@@ -174,6 +183,7 @@ export async function approveClaim(c, req, method) {
          slug = COALESCE(VALUES(slug), slug), display_name = COALESCE(VALUES(display_name), display_name)`,
       [c.user_id, c.startgg_user_id || null, c.external_key.slice(7), slug, c.gamertag || slug],
     );
+    if (c.country !== undefined) await setPlayerCountry(c.user_id, c.country);
   }
   await query("UPDATE identity_claims SET status = 'approved', method = ?, reviewed_by = ?, reviewed_at = UTC_TIMESTAMP() WHERE id = ?", [
     method,
@@ -452,7 +462,7 @@ async function importResults(t, standings, provider, { republish = false } = {})
       const uid = await findPlayer(provider, s);
       absent.push({ userId: uid, name: s.name, placement: s.placement });
     } else {
-      rows.push({ userId: await resolvePlayer(provider, s), placement: s.placement });
+      rows.push({ userId: await resolvePlayer(provider, s), placement: s.placement, country: s.country });
     }
   }
   await tx(async (conn) => {
@@ -486,6 +496,10 @@ async function importResults(t, standings, provider, { republish = false } = {})
     );
   });
   await syncReminderJobs(t.id);
+  // Pays start.gg de chaque joueur : seuls les joueurs de Côte d'Ivoire figurent dans les classements
+  if (provider === 'startgg') {
+    for (const r of rows) await setPlayerCountry(r.userId, r.country);
+  }
   const settings = await getSetting('integrations');
   let points = null;
   if (republish || settings?.auto_publish_imported_results !== false) {

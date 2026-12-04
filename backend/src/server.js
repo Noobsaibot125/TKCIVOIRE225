@@ -5,6 +5,8 @@ import { pool, query, json } from './db.js';
 import { removeUpload } from './routes/auth.js';
 import { processDueJobs } from './services/notifier.js';
 import { syncAll } from './services/importer.js';
+import { syncPlayerCountries } from './services/countries.js';
+import { startggTokenAvailable } from './integrations/startgg.js';
 import { discoverAll } from './services/discovery.js';
 import { ANNOUNCE_CRON, announceOpenTournaments } from './services/announce.js';
 import { createBackup, listBackups } from './services/backup.js';
@@ -69,7 +71,20 @@ cron.schedule('*/10 * * * *', async () => {
 });
 
 let syncing = false;
+// Pays start.gg des joueurs classés (classement réservé à la Côte d'Ivoire) : jamais vérifiés
+// ou vérifiés il y a plus de 30 jours
+async function refreshCountries() {
+  if (!startggTokenAvailable()) return;
+  try {
+    const r = await syncPlayerCountries({ staleDays: 30, limit: 300 });
+    if (r.checked || r.errors) console.info(`[pays] ${r.checked} joueur(s) vérifié(s) sur start.gg${r.errors ? `, ${r.errors} en erreur (${r.error})` : ''}`);
+  } catch (err) {
+    console.error('[pays]', err.message);
+  }
+}
 if (config.integrations.syncEnabled) {
+  // Premier passage peu après le démarrage (nouveaux joueurs, déploiement de la règle des pays)
+  setTimeout(refreshCountries, 60 * 1000).unref();
   // Synchronisation start.gg / Challonge : dates, nombre d'inscrits, puis classement final
   // importé automatiquement dès que le tournoi est terminé.
   cron.schedule('*/15 * * * *', async () => {
@@ -85,6 +100,7 @@ if (config.integrations.syncEnabled) {
       const done = await syncAll();
       const imported = done.filter((d) => d.results?.imported);
       if (imported.length) console.info(`[synchro] résultats importés pour ${imported.length} tournoi(s)`);
+      await refreshCountries();
     } catch (err) {
       console.error('[synchro]', err.message);
     } finally {

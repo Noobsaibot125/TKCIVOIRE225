@@ -228,8 +228,13 @@ export default function Home() {
       <div className="eyebrow">{home.eyebrow || 'La communauté en mouvement'}</div>
       <h1 className="h1">
         {titleA}
-        {titleB.length > 0 && <br />}
-        {titleB.join(' ')}
+        {titleB.length > 0 && (
+          <>
+            {' '}
+            <br className="home-title-br" />
+            {titleB.join(' ')}
+          </>
+        )}
       </h1>
       <p className="sub" style={{ maxWidth: 520 }}>
         {home.subtitle || 'Retrouve les prochains tournois, inscris-toi et suis les performances de la communauté.'}

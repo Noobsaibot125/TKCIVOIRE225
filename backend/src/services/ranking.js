@@ -1,5 +1,6 @@
 import { query, one, json, tx } from '../db.js';
 import { linkTournamentToAnnualSeason } from './seasons.js';
+import { nationalRankingSql, rankingCountryOptions } from './countries.js';
 
 export const DEFAULT_RULE_CONFIG = {
   points_by_position: [],
@@ -122,16 +123,25 @@ export async function removeTournamentPoints(tournamentId) {
   );
 }
 
-/** Classement d'une saison/circuit : rang « 1, 2, 2, 4 » en cas d'égalité. */
+/**
+ * Classement d'une saison/circuit : rang « 1, 2, 2, 4 » en cas d'égalité.
+ * Réservé aux joueurs de Côte d'Ivoire (pays start.gg ou décision de l'administrateur) :
+ * les joueurs étrangers gardent leurs résultats de tournoi mais ne sont pas classés.
+ * Les membres du site ayant relié leur compte start.gg exposent le lien de leur profil.
+ */
 export async function getStandings(seasonId, limit = 5000) {
+  const national = nationalRankingSql('pr', { memberSql: 'pp.is_unclaimed = 0', ...(await rankingCountryOptions()) });
   const rows = await query(
     `SELECT pp.user_id, pp.gamertag, pp.display_name, pp.avatar_url, pp.main_character, pp.is_unclaimed,
+            CASE WHEN pp.is_unclaimed = 0 AND ea.slug IS NOT NULL THEN CONCAT('https://www.start.gg/', ea.slug) END AS startgg_url,
             SUM(rp.points) AS points,
             COUNT(DISTINCT rp.tournament_id) AS tournaments
        FROM ranking_points rp
        JOIN public_players pp ON pp.user_id = rp.user_id
-      WHERE rp.season_id = ?
-      GROUP BY pp.user_id, pp.gamertag, pp.display_name, pp.avatar_url, pp.main_character, pp.is_unclaimed
+       JOIN profiles pr ON pr.user_id = rp.user_id
+       LEFT JOIN external_accounts ea ON ea.user_id = rp.user_id AND ea.provider = 'startgg'
+      WHERE rp.season_id = ? AND ${national}
+      GROUP BY pp.user_id, pp.gamertag, pp.display_name, pp.avatar_url, pp.main_character, pp.is_unclaimed, ea.slug
       HAVING points <> 0
       ORDER BY points DESC, pp.gamertag ASC
       LIMIT ?`,
