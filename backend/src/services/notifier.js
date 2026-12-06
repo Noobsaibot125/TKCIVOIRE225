@@ -1,6 +1,7 @@
 import { query, one, json } from '../db.js';
 import { config, pushEnabled } from '../config.js';
 import { sendPush } from './push.js';
+import { jobVisuals } from './notifThumb.js';
 import { REMINDER_ACTIVE_STATUSES } from './reminders.js';
 import { randomToken } from '../utils/misc.js';
 import { toSqlDate } from '../utils/time.js';
@@ -99,7 +100,9 @@ export async function deliverJob(job) {
       WHERE s.status = 'active' AND s.user_id IN (${recipients.map(() => '?').join(',')})`,
     recipients,
   );
-  const payload = { title: job.title, body: job.body, url: job.url || '/', tag: `job-${job.id}`, jobId: job.id };
+  // Miniature de l'affiche du tournoi concerné (logo du site par défaut, côté service worker)
+  const visuals = await jobVisuals(job).catch(() => ({}));
+  const payload = { title: job.title, body: job.body, url: job.url || '/', tag: `job-${job.id}`, jobId: job.id, ...visuals };
 
   for (const sub of subs) {
     const prefs = json(sub.notification_prefs, {}) || {};

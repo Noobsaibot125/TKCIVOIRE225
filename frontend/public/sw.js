@@ -3,7 +3,7 @@
  * - Ne met JAMAIS en cache les appels /api : une inscription exige le réseau (pas de simulation hors ligne).
  * - Reçoit et affiche les notifications Web Push.
  */
-const VERSION = 'tci-v4';
+const VERSION = 'tci-v5';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png?v=2', '/icons/icon-512.png?v=2'];
 
 self.addEventListener('install', (event) => {
@@ -68,8 +68,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Tekken Côte d'Ivoire", {
       body: data.body || '',
-      icon: '/icons/icon-192.png?v=2',
-      badge: '/icons/icon-192.png?v=2',
+      // Miniature à droite : affiche du tournoi concerné, sinon le logo du site
+      icon: data.icon || '/icons/icon-192.png?v=2',
+      // Grande image quand on déplie la notification (Android)
+      ...(data.image ? { image: data.image } : {}),
+      // Petite icône en haut à gauche : silhouette blanche sur transparent (Android la colorise)
+      badge: '/icons/badge-96.png',
       // Son + vibration et maintien à l'écran : le téléphone la traite comme une notification importante
       vibrate: [200, 100, 200, 100, 300],
       silent: false,
