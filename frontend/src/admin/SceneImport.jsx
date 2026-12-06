@@ -39,8 +39,33 @@ export default function SceneImport() {
   }, [job?.running, reload]);
 
   const items = data?.items || [];
-  const missing = items.filter((i) => !i.site);
+  const missing = items.filter((i) => !i.site && !i.excluded);
   const missingDone = missing.filter((i) => i.completed);
+  const exclusions = useFetch('/admin/imports/exclusions');
+
+  const excludeItem = async (i) => {
+    const reason = window.prompt(`Exclure « ${i.title} » ? Il ne sera plus jamais ajouté automatiquement.\n\nMotif (facultatif) :`, 'Pas un tournoi ivoirien');
+    if (reason === null) return;
+    try {
+      await api.post('/admin/imports/exclusions', { source: 'startgg', external_id: i.event_id, title: i.title, url: i.url, reason: reason || null });
+      toast('Tournoi exclu.');
+      reload({ silent: true });
+      exclusions.reload({ silent: true });
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+  const restore = async (e) => {
+    if (!window.confirm(`Réautoriser « ${e.title || e.external_id} » ? S'il est à venir, il sera de nouveau ajouté automatiquement.`)) return;
+    try {
+      await api.del(`/admin/imports/exclusions/${e.id}`);
+      toast('Tournoi réautorisé.');
+      reload({ silent: true });
+      exclusions.reload({ silent: true });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
   useEffect(() => setPicked(missingDone.map((i) => i.event_id)), [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -103,7 +128,9 @@ export default function SceneImport() {
             {items.map((i) => (
               <label className="mini scene-row" key={i.event_id}>
                 <div className="row" style={{ gap: 10, flexWrap: 'nowrap', minWidth: 0 }}>
-                  {!i.site ? (
+                  {i.excluded ? (
+                    <Icon name="x" size={16} />
+                  ) : !i.site ? (
                     <input type="checkbox" checked={picked.includes(i.event_id)} onChange={() => toggle(i.event_id)} disabled={job?.running} aria-label={`Importer ${i.title}`} />
                   ) : (
                     <Icon name="check" size={16} />
@@ -116,12 +143,26 @@ export default function SceneImport() {
                     </span>
                   </div>
                 </div>
-                {i.site ? (
+                {i.excluded ? (
+                  <span className="pill grey">Exclu</span>
+                ) : i.site ? (
                   <Link to={`/tournois/${i.site.slug}`} className={`pill ${i.site.results ? 'green' : 'amber'}`}>
                     {i.site.results ? 'Résultats publiés' : 'Sur le site'}
                   </Link>
                 ) : (
-                  <a href={i.url} target="_blank" rel="noreferrer" className="pill grey">Manquant</a>
+                  <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                    <a href={i.url} target="_blank" rel="noreferrer" className="pill grey">Manquant</a>
+                    <button
+                      type="button"
+                      className="linkbtn small"
+                      onClick={(ev) => {
+                        ev.preventDefault();
+                        excludeItem(i);
+                      }}
+                    >
+                      Exclure
+                    </button>
+                  </span>
                 )}
               </label>
             ))}
@@ -149,6 +190,28 @@ export default function SceneImport() {
           </div>
         </>
       )}
+
+      <details className="panel" style={{ marginTop: 16 }}>
+        <summary>Liste d'exclusion ({exclusions.data?.exclusions?.length ?? 0})</summary>
+        <p className="small" style={{ marginTop: 8 }}>
+          Tournois mal détectés (pas ivoiriens, doublon, test…) : l'ajout automatique ne les reprend jamais. Pour retirer un tournoi déjà ajouté, ouvre-le dans
+          Tournois puis « Retirer et exclure ».
+        </p>
+        {!exclusions.data?.exclusions?.length && <p className="small">Aucun tournoi exclu.</p>}
+        {exclusions.data?.exclusions?.map((e) => (
+          <div className="mini" key={e.id}>
+            <div style={{ minWidth: 0 }}>
+              <b>{e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.title || e.external_id}</a> : e.title || e.external_id}</b>
+              <span className="small">
+                {e.reason || 'Sans motif'} · {e.author || 'Admin'} · {fmtDateShort(e.created_at)}
+              </span>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => restore(e)}>
+              Réautoriser
+            </button>
+          </div>
+        ))}
+      </details>
     </section>
   );
 }

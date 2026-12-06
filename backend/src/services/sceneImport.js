@@ -6,6 +6,7 @@ import { query } from '../db.js';
 import { HttpError } from '../utils/errors.js';
 import * as startgg from '../integrations/startgg.js';
 import { importRemoteEvent, recheckImportedResults } from './importer.js';
+import { excludedIds } from './exclusions.js';
 
 const yearRange = (year) => ({ after: `${year}-01-01T00:00:00Z`, before: `${year}-12-31T23:59:59Z` });
 
@@ -38,7 +39,9 @@ export async function listSceneTournaments(year) {
         ids,
       )
     : [];
+  const excluded = await excludedIds('startgg');
   for (const i of items) {
+    i.excluded = excluded.has(i.event_id);
     const l = local.find((x) => String(x.external_id) === i.event_id);
     i.site = l ? { id: l.id, slug: l.slug, status: l.status, results: Boolean(l.results_published_at), imported_results: Boolean(l.results_imported_at) } : null;
   }

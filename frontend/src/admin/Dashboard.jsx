@@ -49,6 +49,8 @@ const ACTION_LABELS = {
   'scene.recheck_started': 'Revérification des DQ lancée',
   'tournament.imported': 'Tournoi importé',
   'tournament.auto_imported': 'Tournoi importé automatiquement',
+  'tournament.excluded': 'Tournoi exclu (mal détecté)',
+  'tournament.exclusion_removed': 'Tournoi réautorisé',
   'backup.downloaded': 'Sauvegarde téléchargée',
   'user.signup': 'Nouveau compte',
   'user.login': 'Connexion',

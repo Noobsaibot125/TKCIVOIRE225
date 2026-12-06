@@ -7,6 +7,7 @@ import * as startgg from '../integrations/startgg.js';
 import * as challonge from '../integrations/challonge.js';
 import { decrypt } from '../utils/crypto.js';
 import { importRemoteEvent, startggTokenFor } from './importer.js';
+import { excludedIds } from './exclusions.js';
 
 const DISCOVERY_EVERY_MINUTES = 15;
 
@@ -19,10 +20,13 @@ async function startggUserId(acc) {
   return u.userId;
 }
 
+/** Déjà importés, ou exclus par l'administrateur (tournoi mal détecté) : ignorés. */
 async function alreadyImported(provider, eventIds) {
   if (!eventIds.length) return new Set();
   const rows = await query('SELECT external_id FROM tournaments WHERE source = ? AND external_id IN (?)', [provider, eventIds]);
-  return new Set(rows.map((r) => String(r.external_id)));
+  const done = new Set(rows.map((r) => String(r.external_id)));
+  for (const id of await excludedIds(provider)) done.add(id);
+  return done;
 }
 
 /** Seuls les tableaux Tekken sont publiés (s'il n'y en a aucun, le tournoi est ignoré). */

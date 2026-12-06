@@ -7,6 +7,7 @@ import { audit } from '../../utils/misc.js';
 import { assertTournamentAccess, requirePermission, requireRole } from '../../middleware/auth.js';
 import * as startgg from '../../integrations/startgg.js';
 import * as challonge from '../../integrations/challonge.js';
+import { excludeRemote, excludeTournament, listExclusions, removeExclusion } from '../../services/exclusions.js';
 import { listSceneTournaments, startSceneImport, startRecheckAll, currentJob } from '../../services/sceneImport.js';
 import { approveClaim, challongeKeyFor, importTournament, previewFromUrl, startggTokenFor, syncAll, syncTournament } from '../../services/importer.js';
 
@@ -118,6 +119,55 @@ router.get(
   requireRole('admin'),
   ah(async (req, res) => {
     res.json({ job: currentJob() });
+  }),
+);
+
+// ---------- Liste d'exclusion : tournois mal détectés (admins) ----------
+
+router.get(
+  '/exclusions',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    res.json({ exclusions: await listExclusions() });
+  }),
+);
+
+// Exclure : soit un tournoi du site (il est retiré), soit un événement start.gg pas encore ajouté
+router.post(
+  '/exclusions',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const d = z
+      .object({
+        tournament_id: z.number().int().optional(),
+        source: z.enum(['startgg', 'challonge']).optional(),
+        external_id: z.string().trim().max(80).optional(),
+        title: z.string().trim().max(200).optional().nullable(),
+        url: z.string().trim().max(255).optional().nullable(),
+        reason: z.string().trim().max(255).optional().nullable(),
+      })
+      .parse(req.body);
+    let removed = null;
+    if (d.tournament_id) removed = await excludeTournament(d.tournament_id, d.reason, req.user.id);
+    else if (d.source && d.external_id) removed = await excludeRemote({ source: d.source, externalId: d.external_id, title: d.title, url: d.url, reason: d.reason }, req.user.id);
+    else throw badRequest('Indique le tournoi à exclure.');
+    await audit(req, 'tournament.excluded', 'tournament', removed?.id ?? null, {
+      title: removed?.title || d.title,
+      source: removed?.source || d.source,
+      external_id: removed?.external_id || d.external_id,
+      reason: d.reason || null,
+    });
+    res.status(201).json({ ok: true, removed: Boolean(removed) });
+  }),
+);
+
+router.delete(
+  '/exclusions/:id',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const e = await removeExclusion(req.params.id);
+    await audit(req, 'tournament.exclusion_removed', 'tournament', null, { title: e.title, external_id: e.external_id });
+    res.json({ ok: true });
   }),
 );
 

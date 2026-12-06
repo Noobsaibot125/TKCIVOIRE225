@@ -114,6 +114,21 @@ function Overview({ t, reload }) {
     }
   };
 
+  // Tournoi importé qui n'aurait pas dû l'être (pas ivoirien, doublon, test…) : retiré et jamais repris
+  const exclude = async () => {
+    const reason = window.prompt(
+      `Retirer « ${t.title} » du site et ne plus jamais l'ajouter automatiquement ?\nSes inscriptions et notifications sur le site seront supprimées.\n\nMotif (facultatif) :`,
+      'Pas un tournoi ivoirien',
+    );
+    if (reason === null) return;
+    try {
+      await api.post('/admin/imports/exclusions', { tournament_id: t.id, reason: reason || null });
+      window.location.assign('/admin/tournois');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
   const effects = {
     open: 'Le tournoi devient visible publiquement et les rappels activés sont programmés.',
     closed: 'Plus aucune nouvelle inscription. Les rappels restent actifs pour les inscrits.',
@@ -160,6 +175,11 @@ function Overview({ t, reload }) {
             </button>
           )}
           {t.status === 'draft' && <button className="btn btn-danger" onClick={del}>Supprimer le brouillon</button>}
+          {isAdmin && t.is_external && !t.results_published_at && (
+            <button className="btn btn-danger" onClick={exclude}>
+              Retirer et exclure (mal détecté)
+            </button>
+          )}
           {!can('create_tournaments') && <p className="small">Ton rôle ne permet pas de modifier ce tournoi.</p>}
         </div>
       </section>

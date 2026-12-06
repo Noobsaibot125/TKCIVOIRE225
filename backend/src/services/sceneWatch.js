@@ -8,6 +8,7 @@
 import { query, one } from '../db.js';
 import * as startgg from '../integrations/startgg.js';
 import { importRemoteEvent } from './importer.js';
+import { excludedIds } from './exclusions.js';
 
 const NAME_QUERIES = ['ivoire', 'abidjan', 'ivory coast'];
 const CI_NAME = /ivoir|ivory|abidjan|yamoussoukro|bouak[eé]|\bCIV\b/i;
@@ -66,6 +67,7 @@ export async function watchIvorianScene({ dryRun = false } = {}) {
 
   const admin = dryRun ? null : await systemAdmin();
   if (!dryRun && !admin) return [];
+  const excluded = await excludedIds('startgg');
   const out = [];
   for (const remote of found.values()) {
     if (!isIvorian(remote)) continue;
@@ -76,7 +78,7 @@ export async function watchIvorianScene({ dryRun = false } = {}) {
       return e.isTekken && e.state === 'CREATED' && start && new Date(start).getTime() > Date.now();
     };
     for (const event of remote.events.filter(upcoming)) {
-      if (await alreadyOnSite(remote, event)) continue;
+      if (excluded.has(event.id) || (await alreadyOnSite(remote, event))) continue;
       if (dryRun) {
         out.push({ title: remote.name, event: event.name, starts_at: event.startsAt || remote.startsAt, organizer: remote.ownerName, url: remote.url });
         continue;
