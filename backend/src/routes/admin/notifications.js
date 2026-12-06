@@ -52,7 +52,8 @@ const createSchema = z
   .object({
     title: z.string().trim().min(1, 'Titre requis.').max(120),
     body: z.string().trim().min(1, 'Message requis.').max(500),
-    target: z.enum(Object.keys(TARGETS)),
+    // « Joueurs classés » est réservé au message de résultat automatique
+    target: z.enum(Object.keys(TARGETS).filter((k) => k !== 'tournament_results')),
     tournament_id: z.number().int().optional().nullable(),
     url: z.string().trim().max(255).optional().nullable(),
     category: z.enum(['announcements', 'changes', 'reminders']).default('announcements'),

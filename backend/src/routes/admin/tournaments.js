@@ -21,6 +21,7 @@ import {
 import { ensureDefaultReminders, syncReminderJobs } from '../../services/reminders.js';
 import { createJob, resolveRecipients, runJob } from '../../services/notifier.js';
 import { announceNewTournament, announcementText } from '../../services/announce.js';
+import { withPersonalResults } from '../../services/resultsNotify.js';
 import { applyTournamentPoints, removeTournamentPoints } from '../../services/ranking.js';
 
 const router = Router();
@@ -675,7 +676,8 @@ router.post(
     const n = await one('SELECT COUNT(*) AS n FROM tournament_results WHERE tournament_id = ?', [t.id]);
     if (!n.n) throw badRequest('Aucun résultat saisi.');
     await query('UPDATE tournaments SET results_published_at = UTC_TIMESTAMP() WHERE id = ?', [t.id]);
-    const points = await applyTournamentPoints(t.id, req.user.id);
+    // Points + message personnel à chaque joueur classé (place, points, évolution au classement)
+    const points = await withPersonalResults(t.id, () => applyTournamentPoints(t.id, req.user.id));
     await audit(req, 'results.published', 'tournament', t.id, { points });
     res.json({ ok: true, points });
   }),

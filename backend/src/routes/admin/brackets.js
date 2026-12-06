@@ -6,6 +6,7 @@ import { ah, badRequest, conflict } from '../../utils/errors.js';
 import { audit } from '../../utils/misc.js';
 import { assertTournamentAccess, requirePermission } from '../../middleware/auth.js';
 import { applyTournamentPoints } from '../../services/ranking.js';
+import { withPersonalResults } from '../../services/resultsNotify.js';
 import {
   addParticipant,
   assertSetup,
@@ -223,7 +224,7 @@ router.post(
     if (t.results_published_at) throw conflict('Résultats déjà publiés.');
     await writeResults(t.id, state.standings);
     await query("UPDATE tournaments SET status = 'completed', results_published_at = UTC_TIMESTAMP() WHERE id = ?", [t.id]);
-    const points = await applyTournamentPoints(t.id, req.user.id);
+    const points = await withPersonalResults(t.id, () => applyTournamentPoints(t.id, req.user.id));
     await audit(req, 'results.published', 'tournament', t.id, { via: 'bracket', points });
     res.json({ ...(await payload(await one('SELECT * FROM tournaments WHERE id = ?', [t.id]))), points });
   }),

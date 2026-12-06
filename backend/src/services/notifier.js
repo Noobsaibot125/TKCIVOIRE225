@@ -13,17 +13,18 @@ export const TARGETS = {
   players_not_registered: 'Gamers pas encore inscrits au tournoi',
   tournament_registrants: 'Inscrits au tournoi',
   tournament_present: 'Présents validés au tournoi',
+  tournament_results: 'Joueurs classés (message personnel)',
   organizers: 'Organisateurs et administrateurs',
   admins: 'Administrateurs',
 };
 
 /** Crée une tâche de notification (immédiate ou programmée). */
-export async function createJob({ tournamentId = null, kind = 'manual', category = 'announcements', target, title, body, url = null, sendAt = new Date(), createdBy = null, key = null }) {
+export async function createJob({ tournamentId = null, kind = 'manual', category = 'announcements', target, title, body, url = null, personal = null, sendAt = new Date(), createdBy = null, key = null }) {
   const idem = key || `${kind}:${Date.now()}:${randomToken(6)}`;
   const r = await query(
-    `INSERT INTO notification_jobs (tournament_id, kind, category, target, title, body, url, send_at, status, idempotency_key, created_by)
-     VALUES (?,?,?,?,?,?,?,?,'pending',?,?)`,
-    [tournamentId, kind, category, target, title.slice(0, 120), body.slice(0, 500), url, toSqlDate(sendAt), idem, createdBy],
+    `INSERT INTO notification_jobs (tournament_id, kind, category, target, title, body, url, personal, send_at, status, idempotency_key, created_by)
+     VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?)`,
+    [tournamentId, kind, category, target, title.slice(0, 120), body.slice(0, 500), url, personal ? JSON.stringify(personal) : null, toSqlDate(sendAt), idem, createdBy],
   );
   return r.insertId;
 }
@@ -62,6 +63,12 @@ export async function resolveRecipients(job) {
         [job.tournament_id],
       );
       break;
+    case 'tournament_results': {
+      // Message personnel : uniquement les joueurs prévus dans « personal » (comptes actifs)
+      const ids = Object.keys(json(job.personal, {}) || {}).map(Number).filter(Boolean);
+      rows = ids.length ? await query(`SELECT id FROM users WHERE status = 'active' AND id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+      break;
+    }
     case 'organizers':
       rows = await query("SELECT id FROM users WHERE status = 'active' AND role IN ('organizer','admin')");
       break;
@@ -81,14 +88,19 @@ export async function deliverJob(job) {
   stats.recipients = recipients.length;
   if (!recipients.length) return stats;
 
+  // Texte propre à chaque destinataire (résultat personnel), sinon le texte commun de la tâche
+  const personal = json(job.personal, {}) || {};
+  const textFor = (userId) => ({ title: job.title, body: job.body, url: job.url, ...(personal[userId] || {}) });
+
   // 1) Boîte de notifications (anti-doublon : UNIQUE(job_id, user_id))
   for (const userId of recipients) {
+    const m = textFor(userId);
     const r = await query('INSERT IGNORE INTO user_notifications (job_id, user_id, title, body, url) VALUES (?,?,?,?,?)', [
       job.id,
       userId,
-      job.title,
-      job.body,
-      job.url,
+      String(m.title).slice(0, 120),
+      String(m.body).slice(0, 500),
+      m.url,
     ]);
     stats.inbox += r.affectedRows;
   }
@@ -102,7 +114,10 @@ export async function deliverJob(job) {
   );
   // Miniature de l'affiche du tournoi concerné (logo du site par défaut, côté service worker)
   const visuals = await jobVisuals(job).catch(() => ({}));
-  const payload = { title: job.title, body: job.body, url: job.url || '/', tag: `job-${job.id}`, jobId: job.id, ...visuals };
+  const payloadFor = (userId) => {
+    const m = textFor(userId);
+    return { title: m.title, body: m.body, url: m.url || '/', tag: `job-${job.id}`, jobId: job.id, ...visuals };
+  };
 
   for (const sub of subs) {
     const prefs = json(sub.notification_prefs, {}) || {};
@@ -122,7 +137,7 @@ export async function deliverJob(job) {
       ]);
       continue;
     }
-    const res = await sendPush(sub, payload);
+    const res = await sendPush(sub, payloadFor(sub.user_id));
     let status;
     if (res.ok) {
       status = 'sent';

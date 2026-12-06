@@ -11,6 +11,7 @@ import * as startgg from '../integrations/startgg.js';
 import * as challonge from '../integrations/challonge.js';
 import { ensureDefaultReminders, syncReminderJobs } from './reminders.js';
 import { applyTournamentPoints } from './ranking.js';
+import { withPersonalResults } from './resultsNotify.js';
 import { setPlayerCountry } from './countries.js';
 import { linkTournamentToAnnualSeason } from './seasons.js';
 import { getSetting } from './settings.js';
@@ -505,7 +506,8 @@ async function importResults(t, standings, provider, { republish = false } = {})
   if (republish || settings?.auto_publish_imported_results !== false) {
     await query('UPDATE tournaments SET results_published_at = COALESCE(results_published_at, UTC_TIMESTAMP()) WHERE id = ?', [t.id]);
     await linkTournamentToAnnualSeason(t.id);
-    points = await applyTournamentPoints(t.id, null);
+    // Points + message personnel à chaque joueur classé (une seule fois par tournoi, tournois récents)
+    points = await withPersonalResults(t.id, () => applyTournamentPoints(t.id, null));
   }
   await audit(SYSTEM, 'results.imported', 'tournament', t.id, {
     provider,

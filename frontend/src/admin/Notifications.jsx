@@ -6,7 +6,7 @@ import { dayKey, fmtDateLong, fmtDateTime, fmtTime, JOB_STATUS } from '../lib/fo
 import { AdminHead } from './AdminLayout.jsx';
 import { Empty, ErrorBox, Field, Loading, Modal, StatusPill, useToast } from '../components/ui.jsx';
 
-const KIND = { reminder: 'Rappel auto', manual: 'Manuel', change: 'Modification' };
+const KIND = { reminder: 'Rappel auto', manual: 'Manuel', change: 'Modification', new_tournament: 'Nouveau tournoi', result: 'Résultat perso' };
 
 /** Centre de notifications : composition, ciblage, envoi immédiat ou programmé, historique et journal. */
 export default function Notifications() {
@@ -23,7 +23,9 @@ export default function Notifications() {
   const [logs, setLogs] = useState(null);
 
   const needsTournament = ['tournament_registrants', 'tournament_present'].includes(form.target);
-  const targets = Object.entries(data?.targets || {}).filter(([k]) => isAdmin || ['tournament_registrants', 'tournament_present'].includes(k));
+  const targets = Object.entries(data?.targets || {}).filter(
+    ([k]) => k !== 'tournament_results' && (isAdmin || ['tournament_registrants', 'tournament_present'].includes(k)),
+  );
 
   const send = async (e) => {
     e.preventDefault();
