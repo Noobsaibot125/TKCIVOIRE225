@@ -56,6 +56,8 @@ router.put(
     }
     const current = await one('SELECT notification_prefs FROM profiles WHERE user_id = ?', [req.user.id]);
     const prefs = { reminders: true, announcements: true, changes: true, ...(json(current?.notification_prefs, {}) || {}), ...(data.notification_prefs || {}) };
+    // Les annonces de la communauté (nouveaux tournois, annonces) ne peuvent pas être désactivées
+    prefs.announcements = true;
     await query(
       'UPDATE profiles SET gamertag = ?, display_name = ?, main_character = ?, city = ?, commune = ?, phone = ?, discord = ?, notification_prefs = ? WHERE user_id = ?',
       [data.gamertag, data.display_name, data.main_character, data.city, data.commune, data.phone, data.discord, JSON.stringify(prefs), req.user.id],

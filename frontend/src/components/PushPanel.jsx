@@ -106,7 +106,7 @@ export default function PushPanel() {
         />
         <Switch label="Rappels de tournoi" help="J-7, J-3, J-1, jour J" checked={user.notification_prefs.reminders} onChange={(v) => savePref('reminders', v)} />
         <Switch label="Changements importants" help="Date, lieu, annulation" checked={user.notification_prefs.changes} onChange={(v) => savePref('changes', v)} />
-        <Switch label="Annonces de la communauté" checked={user.notification_prefs.announcements} onChange={(v) => savePref('announcements', v)} />
+        <Switch label="Annonces de la communauté" help="Nouveaux tournois et annonces : toujours activées" checked disabled onChange={() => {}} />
       </div>
 
       {thisDevice && /android/i.test(navigator.userAgent) && (

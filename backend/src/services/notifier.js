@@ -106,7 +106,8 @@ export async function deliverJob(job) {
 
   for (const sub of subs) {
     const prefs = json(sub.notification_prefs, {}) || {};
-    if (prefs[job.category] === false) {
+    // Annonces de la communauté : toujours envoyées (choix désactivé autrefois ignoré)
+    if (job.category !== 'announcements' && prefs[job.category] === false) {
       stats.push_opted_out++;
       continue;
     }
