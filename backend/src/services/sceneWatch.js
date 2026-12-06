@@ -1,5 +1,5 @@
 // Surveillance de la scène ivoirienne sur start.gg (toutes les 3 minutes).
-// Ajoute automatiquement au site les tournois TEKKEN 8 À VENIR qui concernent la Côte d'Ivoire,
+// Ajoute automatiquement au site les tournois TEKKEN 8 À VENIR (jamais ceux passés ou en cours) qui concernent la Côte d'Ivoire,
 // même si l'organisateur a oublié de les importer ou n'a pas de compte sur le site :
 //   1. tournois situés en Côte d'Ivoire (pays du lieu = CI) ;
 //   2. tournois en ligne d'organisateurs ivoiriens connus (déjà organisé en CI, ou profil start.gg « Ivory Coast ») ;
@@ -69,7 +69,13 @@ export async function watchIvorianScene({ dryRun = false } = {}) {
   const out = [];
   for (const remote of found.values()) {
     if (!isIvorian(remote)) continue;
-    for (const event of remote.events.filter((e) => e.isTekken && !e.completed)) {
+    // Uniquement À VENIR : le filtre « upcoming » de start.gg renvoie aussi les tournois du jour
+    // déjà commencés. On exige un tableau pas encore lancé (CREATED) et un début dans le futur.
+    const upcoming = (e) => {
+      const start = e.startsAt || remote.startsAt;
+      return e.isTekken && e.state === 'CREATED' && start && new Date(start).getTime() > Date.now();
+    };
+    for (const event of remote.events.filter(upcoming)) {
       if (await alreadyOnSite(remote, event)) continue;
       if (dryRun) {
         out.push({ title: remote.name, event: event.name, starts_at: event.startsAt || remote.startsAt, organizer: remote.ownerName, url: remote.url });
