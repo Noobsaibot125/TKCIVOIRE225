@@ -1,4 +1,4 @@
-// Surveillance de la scène ivoirienne sur start.gg (toutes les 3 minutes).
+// Surveillance de la scène ivoirienne sur start.gg (recherche toutes les 3 minutes, ajout 15 min après publication).
 // Ajoute automatiquement au site les tournois TEKKEN 8 À VENIR (jamais ceux passés ou en cours) qui concernent la Côte d'Ivoire,
 // même si l'organisateur a oublié de les importer ou n'a pas de compte sur le site :
 //   1. tournois situés en Côte d'Ivoire (pays du lieu = CI) ;
@@ -14,6 +14,17 @@ const NAME_QUERIES = ['ivoire', 'abidjan', 'ivory coast'];
 const CI_NAME = /ivoir|ivory|abidjan|yamoussoukro|bouak[eé]|\bCIV\b/i;
 const CI_COUNTRY = /ivory|ivoire/i;
 const OWNERS_REFRESH_MS = 6 * 3600 * 1000;
+// Délai avant l'ajout : 15 min après la création ET après sa première apparition dans la recherche
+// (= publication sur start.gg). L'organisateur a le temps de finir sa fiche (affiche, horaires, lieu).
+export const IMPORT_DELAY_MS = 15 * 60 * 1000;
+const firstSeen = new Map(); // id du tournoi start.gg → date de première détection
+
+/** Le tournoi est-il en ligne sur start.gg depuis assez longtemps pour être ajouté ? */
+export function readyToImport(t, now = Date.now()) {
+  if (!firstSeen.has(t.id)) firstSeen.set(t.id, now);
+  const created = t.createdAt ? new Date(t.createdAt).getTime() : 0;
+  return now - created >= IMPORT_DELAY_MS && now - firstSeen.get(t.id) >= IMPORT_DELAY_MS;
+}
 
 // Organisateurs ivoiriens connus (id utilisateur start.gg → pseudo), rafraîchis toutes les 6 h
 const knownOwners = new Map();
@@ -79,6 +90,7 @@ export async function watchIvorianScene({ dryRun = false } = {}) {
     };
     for (const event of remote.events.filter(upcoming)) {
       if (excluded.has(event.id) || (await alreadyOnSite(remote, event))) continue;
+      if (!readyToImport(remote)) continue; // trop récent : repris à un prochain passage
       if (dryRun) {
         out.push({ title: remote.name, event: event.name, starts_at: event.startsAt || remote.startsAt, organizer: remote.ownerName, url: remote.url });
         continue;

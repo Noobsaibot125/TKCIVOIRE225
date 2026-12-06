@@ -96,7 +96,7 @@ export default function SceneImport() {
         importe ceux qui manquent. Seuls les joueurs ayant réellement joué (au moins un match, hors DQ) reçoivent des points.
       </p>
       <p className="small" style={{ marginTop: 4 }}>
-        Les tournois <b>à venir</b> (en Côte d'Ivoire ou d'organisateurs ivoiriens) sont ajoutés automatiquement toutes les 3 minutes et annoncés aux gamers.
+        Les tournois <b>à venir</b> (en Côte d'Ivoire ou d'organisateurs ivoiriens) sont ajoutés automatiquement 15 minutes après leur publication sur start.gg (le temps que l'organisateur finisse sa fiche), puis annoncés aux gamers.
       </p>
 
       {job && (

@@ -72,7 +72,7 @@ export async function gql(query, variables = {}, token = null, attempt = 0) {
 }
 
 const BASE_FIELDS = `
-  id slug name startAt endAt registrationClosesAt timezone city venueAddress venueName countryCode isOnline numAttendees
+  id slug name createdAt startAt endAt registrationClosesAt timezone city venueAddress venueName countryCode isOnline numAttendees
   primaryContact primaryContactType owner { id location { country } player { gamerTag } }
   images { url type }
   events { id name slug state startAt numEntrants videogame { id name displayName } }`;
@@ -88,6 +88,7 @@ export function normalizeTournament(t) {
     slug: t.slug,
     name: t.name,
     url: `https://www.start.gg/${t.slug}`,
+    createdAt: sec(t.createdAt),
     startsAt: sec(t.startAt),
     endsAt: sec(t.endAt),
     // Date limite d'inscription définie par l'organisateur sur start.gg
