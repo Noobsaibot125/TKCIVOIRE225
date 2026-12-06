@@ -63,9 +63,36 @@ const registerSchema = z
     }
   });
 
+/**
+ * Pseudo déjà pris par un VRAI compte ? Les profils importés de start.gg (non réclamés) ne bloquent pas :
+ * le joueur qui s'inscrit prend le pseudo, le profil importé est renommé (voir releaseImportedGamertag).
+ */
 export async function gamertagTaken(gamertag, exceptUserId = null) {
-  const row = await one('SELECT user_id FROM profiles WHERE gamertag = ? AND user_id <> ?', [gamertag, exceptUserId || 0]);
+  const row = await one(
+    "SELECT p.user_id FROM profiles p JOIN users u ON u.id = p.user_id AND u.status <> 'unclaimed' WHERE p.gamertag = ? AND p.user_id <> ?",
+    [gamertag, exceptUserId || 0],
+  );
   return Boolean(row);
+}
+
+/**
+ * Libère un pseudo occupé par un profil importé : il devient « Pseudo (start.gg) ».
+ * Ses résultats restent intacts ; le joueur les récupère en reliant son compte start.gg (fusion).
+ * @returns le profil importé renommé ({ user_id, gamertag, tournaments }) ou null
+ */
+export async function releaseImportedGamertag(gamertag, conn = null) {
+  const run = async (sql, params) => (conn ? (await conn.query(sql, params))[0] : query(sql, params));
+  const [ghost] = await run(
+    "SELECT p.user_id FROM profiles p JOIN users u ON u.id = p.user_id AND u.status = 'unclaimed' WHERE p.gamertag = ? LIMIT 1",
+    [gamertag],
+  );
+  if (!ghost) return null;
+  const base = `${String(gamertag).slice(0, 29)} (start.gg)`;
+  let tag = base;
+  for (let i = 2; (await run('SELECT user_id FROM profiles WHERE gamertag = ?', [tag])).length; i++) tag = `${String(gamertag).slice(0, 25)} (start.gg ${i})`;
+  await run('UPDATE profiles SET gamertag = ? WHERE user_id = ?', [tag, ghost.user_id]);
+  const [n] = await run('SELECT COUNT(*) AS n FROM tournament_results WHERE user_id = ?', [ghost.user_id]);
+  return { user_id: ghost.user_id, gamertag: tag, tournaments: Number(n.n) };
 }
 
 async function meResponse(userId) {
@@ -233,6 +260,8 @@ router.post(
         isOrganizer ? 'organizer' : 'player',
         isOrganizer ? JSON.stringify({ create_tournaments: true, enter_results: true, send_notifications: true }) : null,
       ]);
+      // Pseudo porté par un profil importé de start.gg : il est renommé « Pseudo (start.gg) »
+      await releaseImportedGamertag(p.gamertag, conn);
       await conn.query('INSERT INTO profiles (user_id, gamertag, avatar_url, organization_name, phone, city, commune, notification_prefs) VALUES (?,?,?,?,?,?,?,?)', [
         r.insertId,
         p.gamertag,

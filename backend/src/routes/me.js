@@ -5,7 +5,7 @@ import { query, one, json } from '../db.js';
 import { ah, badRequest, notFound } from '../utils/errors.js';
 import { sha256 } from '../utils/misc.js';
 import { requireAuth } from '../middleware/auth.js';
-import { gamertagSchema, gamertagTaken, meResponse, avatarUpload, removeUpload } from './auth.js';
+import { gamertagSchema, gamertagTaken, releaseImportedGamertag, meResponse, avatarUpload, removeUpload } from './auth.js';
 import { registerPlayer, unregisterPlayer, findPublicTournament, registrationFields } from '../services/tournaments.js';
 import { getStandings } from '../services/ranking.js';
 import * as startgg from '../integrations/startgg.js';
@@ -58,6 +58,7 @@ router.put(
     const prefs = { reminders: true, announcements: true, changes: true, ...(json(current?.notification_prefs, {}) || {}), ...(data.notification_prefs || {}) };
     // Les annonces de la communauté (nouveaux tournois, annonces) ne peuvent pas être désactivées
     prefs.announcements = true;
+    await releaseImportedGamertag(data.gamertag);
     await query(
       'UPDATE profiles SET gamertag = ?, display_name = ?, main_character = ?, city = ?, commune = ?, phone = ?, discord = ?, notification_prefs = ? WHERE user_id = ?',
       [data.gamertag, data.display_name, data.main_character, data.city, data.commune, data.phone, data.discord, JSON.stringify(prefs), req.user.id],
@@ -302,9 +303,23 @@ router.get(
         actions,
       };
     }
+    // Gamer pas encore relié à start.gg : un profil importé porte-t-il son pseudo ? (palmarès à récupérer)
+    let importedMatch = null;
+    if (!sgg && req.user.role === 'player') {
+      const gt = req.user.gamertag;
+      const m = await one(
+        `SELECT p.user_id, p.gamertag, (SELECT COUNT(*) FROM tournament_results r WHERE r.user_id = p.user_id) AS tournaments
+           FROM profiles p JOIN users u ON u.id = p.user_id AND u.status = 'unclaimed'
+          WHERE p.gamertag = ? OR p.gamertag LIKE ? OR p.user_id IN (SELECT ei.user_id FROM external_identities ei WHERE ei.display_name = ?)
+          ORDER BY tournaments DESC LIMIT 1`,
+        [gt, `${gt} (start.gg%`, gt],
+      );
+      if (m && Number(m.tournaments) > 0) importedMatch = { gamertag: m.gamertag, tournaments: Number(m.tournaments) };
+    }
     res.json({
       organizer,
       admin,
+      imported_match: importedMatch,
       upcoming: Number(upcoming.n),
       played: Number(res1.played || 0),
       podiums: Number(res1.podiums || 0),
@@ -375,6 +390,7 @@ router.post(
       if (await gamertagTaken(body.gamertag, req.user.id)) {
         throw badRequest('Ce gamertag est déjà utilisé.', { gamertag: 'Ce gamertag est déjà utilisé.' });
       }
+      await releaseImportedGamertag(body.gamertag);
       await query('UPDATE profiles SET gamertag = ? WHERE user_id = ?', [body.gamertag, req.user.id]);
     }
     formData.gamertag = body.gamertag;

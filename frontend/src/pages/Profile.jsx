@@ -125,6 +125,14 @@ export default function Profile() {
         )}
       </section>
 
+      {s?.imported_match && (
+        <div className="alert info" style={{ marginTop: 12 }}>
+          <b>Est-ce toi, « {s.imported_match.gamertag} » ?</b> Ce joueur a déjà {s.imported_match.tournaments} tournoi
+          {s.imported_match.tournaments > 1 ? 's' : ''} sur start.gg. Relie ton compte start.gg pour récupérer ton palmarès et tes points au classement.{' '}
+          <button className="linkbtn" onClick={() => go('comptes')}>Lier mon start.gg →</button>
+        </div>
+      )}
+
       <div className="profile-tabs" role="tablist">
         {tabs.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} onClick={() => go(t.key)}>
