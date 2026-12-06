@@ -1,0 +1,87 @@
+// Surveillance de la scène ivoirienne sur start.gg (toutes les 3 minutes).
+// Ajoute automatiquement au site les tournois TEKKEN 8 À VENIR qui concernent la Côte d'Ivoire,
+// même si l'organisateur a oublié de les importer ou n'a pas de compte sur le site :
+//   1. tournois situés en Côte d'Ivoire (pays du lieu = CI) ;
+//   2. tournois en ligne d'organisateurs ivoiriens connus (déjà organisé en CI, ou profil start.gg « Ivory Coast ») ;
+//   3. tournois dont le nom évoque la Côte d'Ivoire (Ivoire, Abidjan…), sauf organisateur d'un autre pays.
+// Chaque tournoi ajouté avec des inscriptions ouvertes est annoncé aux gamers (notification « Nouveau tournoi »).
+import { query, one } from '../db.js';
+import * as startgg from '../integrations/startgg.js';
+import { importRemoteEvent } from './importer.js';
+
+const NAME_QUERIES = ['ivoire', 'abidjan', 'ivory coast'];
+const CI_NAME = /ivoir|ivory|abidjan|yamoussoukro|bouak[eé]|\bCIV\b/i;
+const CI_COUNTRY = /ivory|ivoire/i;
+const OWNERS_REFRESH_MS = 6 * 3600 * 1000;
+
+// Organisateurs ivoiriens connus (id utilisateur start.gg → pseudo), rafraîchis toutes les 6 h
+const knownOwners = new Map();
+let ownersRefreshedAt = 0;
+
+async function refreshKnownOwners() {
+  if (Date.now() - ownersRefreshedAt < OWNERS_REFRESH_MS && knownOwners.size) return;
+  const from = new Date();
+  from.setUTCFullYear(from.getUTCFullYear() - 2);
+  const past = await startgg.searchTournamentsByCountry({ after: from.toISOString(), before: new Date().toISOString() });
+  for (const t of past) if (t.ownerId) knownOwners.set(t.ownerId, t.ownerName);
+  ownersRefreshedAt = Date.now();
+}
+
+/** Le tournoi concerne-t-il la scène ivoirienne ? */
+export function isIvorian(t) {
+  if (t.countryCode) return t.countryCode === 'CI'; // tournoi en présentiel : seul le pays du lieu compte
+  if (t.ownerCountry && CI_COUNTRY.test(t.ownerCountry)) return true;
+  if (t.ownerId && knownOwners.has(t.ownerId)) return true;
+  // Nom évocateur (Ivoire, Abidjan…) : accepté sauf si l'organisateur déclare un autre pays
+  return CI_NAME.test(t.name || '') && !t.ownerCountry;
+}
+
+/** Compte au nom duquel les tournois trouvés sont créés : le premier administrateur actif. */
+async function systemAdmin() {
+  return one("SELECT id, email, role FROM users WHERE role = 'admin' AND status = 'active' ORDER BY id LIMIT 1");
+}
+
+/** Déjà sur le site : importé (même événement) ou créé à la main avec le lien start.gg du tournoi. */
+async function alreadyOnSite(remote, event) {
+  if (await one("SELECT id FROM tournaments WHERE source = 'startgg' AND external_id = ?", [event.id])) return true;
+  const slug = String(remote.slug || '').replace(/^tournament\//, '');
+  if (!slug) return false;
+  const like = `%start.gg/tournament/${slug}%`;
+  return Boolean(await one('SELECT id FROM tournaments WHERE external_link LIKE ? OR registration_url LIKE ? OR external_url LIKE ? LIMIT 1', [like, like, like]));
+}
+
+/**
+ * Un passage de surveillance. Retourne les tournois ajoutés.
+ * dryRun : ne crée rien, renvoie seulement ce qui serait ajouté.
+ */
+export async function watchIvorianScene({ dryRun = false } = {}) {
+  await refreshKnownOwners().catch((e) => console.error('[scène]', 'organisateurs :', e.message));
+
+  const found = new Map();
+  const add = (list) => list.forEach((t) => found.set(t.id, t));
+  add(await startgg.searchUpcomingTournaments({ countryCode: 'CI' }));
+  for (const name of NAME_QUERIES) add(await startgg.searchUpcomingTournaments({ name }).catch(() => []));
+  for (const t of found.values()) if (t.ownerId && isIvorian(t)) knownOwners.set(t.ownerId, t.ownerName);
+  for (const ownerId of knownOwners.keys()) add(await startgg.searchUpcomingTournaments({ ownerId }).catch(() => []));
+
+  const admin = dryRun ? null : await systemAdmin();
+  if (!dryRun && !admin) return [];
+  const out = [];
+  for (const remote of found.values()) {
+    if (!isIvorian(remote)) continue;
+    for (const event of remote.events.filter((e) => e.isTekken && !e.completed)) {
+      if (await alreadyOnSite(remote, event)) continue;
+      if (dryRun) {
+        out.push({ title: remote.name, event: event.name, starts_at: event.startsAt || remote.startsAt, organizer: remote.ownerName, url: remote.url });
+        continue;
+      }
+      try {
+        const r = await importRemoteEvent(admin, 'startgg', remote, event, { via: 'scene_watch', auto: true, organizerName: remote.ownerName });
+        out.push({ id: r.id, title: remote.name });
+      } catch (e) {
+        if (e.status !== 409) console.error('[scène]', remote.name, ':', e.message);
+      }
+    }
+  }
+  return out;
+}

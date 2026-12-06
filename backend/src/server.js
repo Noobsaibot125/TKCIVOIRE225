@@ -8,6 +8,7 @@ import { syncAll } from './services/importer.js';
 import { syncPlayerCountries } from './services/countries.js';
 import { startggTokenAvailable } from './integrations/startgg.js';
 import { discoverAll } from './services/discovery.js';
+import { watchIvorianScene } from './services/sceneWatch.js';
 import { ANNOUNCE_CRON, announceOpenTournaments } from './services/announce.js';
 import { createBackup, listBackups } from './services/backup.js';
 import { storageStatus } from './services/system.js';
@@ -108,6 +109,23 @@ if (config.integrations.syncEnabled) {
     }
   });
   console.info('[synchro] start.gg / Challonge toutes les 15 minutes');
+
+  // Scène ivoirienne : tournois TEKKEN 8 à venir en Côte d'Ivoire (ou d'organisateurs ivoiriens)
+  // ajoutés automatiquement, même si l'organisateur ne les a pas importés, puis annoncés aux gamers
+  let watching = false;
+  cron.schedule('*/3 * * * *', async () => {
+    if (watching || !startggTokenAvailable()) return;
+    watching = true;
+    try {
+      const added = await watchIvorianScene();
+      if (added.length) console.info(`[scène] ${added.length} tournoi(s) ivoirien(s) ajouté(s) : ${added.map((a) => a.title).join(', ')}`);
+    } catch (err) {
+      console.error('[scène]', err.message);
+    } finally {
+      watching = false;
+    }
+  });
+  console.info('[scène] surveillance start.gg Côte d’Ivoire toutes les 3 minutes');
 }
 
 // ---------- Stockage et sauvegardes ----------

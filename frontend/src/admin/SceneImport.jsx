@@ -70,6 +70,9 @@ export default function SceneImport() {
         Tous les tournois TEKKEN 8 de Côte d'Ivoire publiés sur start.gg. Le classement n'est juste que si tous les tournois de l'année sont sur le site :
         importe ceux qui manquent. Seuls les joueurs ayant réellement joué (au moins un match, hors DQ) reçoivent des points.
       </p>
+      <p className="small" style={{ marginTop: 4 }}>
+        Les tournois <b>à venir</b> (en Côte d'Ivoire ou d'organisateurs ivoiriens) sont ajoutés automatiquement toutes les 3 minutes et annoncés aux gamers.
+      </p>
 
       {job && (
         <div className={`alert ${job.running ? 'info' : 'success'}`} style={{ marginTop: 10 }}>

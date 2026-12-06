@@ -73,7 +73,7 @@ export async function gql(query, variables = {}, token = null, attempt = 0) {
 
 const BASE_FIELDS = `
   id slug name startAt endAt registrationClosesAt timezone city venueAddress venueName countryCode isOnline numAttendees
-  primaryContact primaryContactType owner { id player { gamerTag } }
+  primaryContact primaryContactType owner { id location { country } player { gamerTag } }
   images { url type }
   events { id name slug state startAt numEntrants videogame { id name displayName } }`;
 const TOURNAMENT_FIELDS = `${BASE_FIELDS} admins { id }`;
@@ -105,6 +105,10 @@ export function normalizeTournament(t) {
     contact: t.primaryContact ? { type: String(t.primaryContactType || '').toLowerCase(), value: String(t.primaryContact).trim() } : null,
     ownerIds: [t.owner?.id, ...(t.admins || []).map((a) => a?.id)].filter(Boolean).map(String),
     ownerName: t.owner?.player?.gamerTag || null,
+    ownerId: t.owner?.id ? String(t.owner.id) : null,
+    ownerCountry: t.owner?.location?.country || null,
+    countryCode: t.countryCode || null,
+    isOnline: Boolean(t.isOnline),
     events: (t.events || []).map((e) => ({
       id: String(e.id),
       name: e.name,
@@ -232,6 +236,28 @@ export async function searchTournamentsByCountry({ countryCode = 'CI', videogame
     out.push(...(conn.nodes || []).map(normalizeTournament));
   }
   return out;
+}
+
+/**
+ * Tournois Tekken 8 À VENIR selon un filtre libre (pays, nom, propriétaire).
+ * Une page suffit : la surveillance tourne toutes les 3 minutes.
+ */
+export async function searchUpcomingTournaments({ countryCode = null, name = null, ownerId = null, videogameId = TEKKEN8_VIDEOGAME_ID, perPage = 40, token = null } = {}) {
+  // start.gg refuse les filtres à null : on n'envoie que ceux qui sont renseignés
+  const vars = { vg: [videogameId], pp: perPage };
+  const decl = ['$vg: [ID]', '$pp: Int!'];
+  const filter = ['upcoming: true', 'videogameIds: $vg'];
+  if (countryCode) (vars.cc = countryCode), decl.push('$cc: String'), filter.push('countryCode: $cc');
+  if (name) (vars.name = name), decl.push('$name: String'), filter.push('name: $name');
+  if (ownerId) (vars.owner = ownerId), decl.push('$owner: ID'), filter.push('ownerId: $owner');
+  const data = await gql(
+    `query(${decl.join(', ')}) {
+       tournaments(query: { page: 1, perPage: $pp, sortBy: "startAt asc", filter: { ${filter.join(', ')} } }) {
+         nodes { ${BASE_FIELDS} } } }`,
+    vars,
+    token,
+  );
+  return (data?.tournaments?.nodes || []).map(normalizeTournament);
 }
 
 /** Inscrits d'un événement (toutes les pages) : sert à afficher « inscrit » dans le profil des joueurs liés. */
