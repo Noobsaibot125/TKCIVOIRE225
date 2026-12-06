@@ -10,6 +10,7 @@ import { ah, badRequest, forbidden, notFound } from '../../utils/errors.js';
 import { audit, randomToken } from '../../utils/misc.js';
 import { isAdmin } from '../../middleware/auth.js';
 import { removeUpload } from '../auth.js';
+import { createJob, runJob } from '../../services/notifier.js';
 
 const router = Router();
 
@@ -64,9 +65,49 @@ const annSchema = z
     }
   });
 
+const notifyKey = (id) => `announcement:${id}`;
+
+/**
+ * Notifie tous les membres de la première publication d'une annonce par un administrateur.
+ * Une seule fois par annonce (clé d'idempotence unique) : dépublier / republier ou modifier
+ * l'annonce ne renvoie rien. Retourne true si la notification part.
+ */
+async function notifyFirstPublication(req, id) {
+  if (!isAdmin(req.user)) return false;
+  const a = await one('SELECT * FROM announcements WHERE id = ? AND is_published = 1', [id]);
+  if (!a) return false;
+  const ranking = a.kind === 'ranking';
+  const text = String(a.body || '').replace(/\s+/g, ' ').trim();
+  const body =
+    text.slice(0, 200) ||
+    (ranking ? `Le classement${a.circuit_name ? ` ${a.circuit_name}` : ''} vient d'être publié.` : 'Nouvelle annonce de la communauté.');
+  let jobId;
+  try {
+    jobId = await createJob({
+      kind: 'manual',
+      category: 'announcements',
+      target: 'all_members',
+      title: ranking ? `Classement : ${a.title}` : a.title,
+      body,
+      // Lien interne de l'annonce, sinon l'accueil où défilent les annonces
+      url: a.link && a.link.startsWith('/') ? a.link : '/',
+      createdBy: req.user.id,
+      key: notifyKey(a.id),
+    });
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return false;
+    throw e;
+  }
+  await audit(req, 'announcement.notified', 'announcement', a.id, { job_id: jobId });
+  // Envoi tout de suite, sans faire attendre l'administrateur (le planificateur reste le filet de sécurité)
+  runJob(jobId).catch(() => {});
+  return true;
+}
+
 function serialize(a) {
   return {
     ...a,
+    notified: Boolean(a.notified),
     kind: a.kind || 'general',
     is_published: Boolean(a.is_published),
     is_pinned: Boolean(a.is_pinned),
@@ -93,7 +134,9 @@ router.get(
   ah(async (req, res) => {
     const admin = isAdmin(req.user);
     const rows = await query(
-      `SELECT a.*, p.gamertag AS author_gamertag, p.organization_name
+      `SELECT a.*, p.gamertag AS author_gamertag, p.organization_name,
+              EXISTS(SELECT 1 FROM notification_jobs j
+                      WHERE j.idempotency_key = CONCAT('announcement:', a.id) COLLATE utf8mb4_unicode_ci) AS notified
          FROM announcements a
          LEFT JOIN profiles p ON p.user_id = a.created_by
         ${admin ? '' : 'WHERE a.created_by = ?'}
@@ -131,7 +174,8 @@ router.post(
       title: d.title,
       circuit: d.circuit_name || null,
     });
-    res.status(201).json({ id: r.insertId });
+    const notified = d.is_published ? await notifyFirstPublication(req, r.insertId) : false;
+    res.status(201).json({ id: r.insertId, notified });
   }),
 );
 
@@ -182,7 +226,9 @@ router.put(
       published: d.is_published,
       image_updated: imageChanged,
     });
-    res.json({ ok: true });
+    // Uniquement au passage brouillon → publiée : modifier une annonce déjà en ligne ne notifie pas
+    const notified = d.is_published && !a.is_published ? await notifyFirstPublication(req, a.id) : false;
+    res.json({ ok: true, notified });
   }),
 );
 

@@ -38,6 +38,7 @@ const ACTION_LABELS = {
   'announcement.created': 'Annonce créée',
   'announcement.updated': 'Annonce modifiée',
   'announcement.deleted': 'Annonce supprimée',
+  'announcement.notified': 'Annonce notifiée aux membres',
   'bracket.created': 'Bracket créé',
   'bracket.started': 'Bracket lancé',
   'bracket.participant_added': 'Joueur ajouté au bracket',
