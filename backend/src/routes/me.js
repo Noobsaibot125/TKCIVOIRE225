@@ -13,7 +13,8 @@ import { utcToLocalParts } from '../utils/time.js';
 import { jobVisuals } from '../services/notifThumb.js';
 import { normalizePhone } from '../utils/phone.js';
 import { discoverForUser } from '../services/discovery.js';
-import { syncTournament, recheckImportedResults } from '../services/importer.js';
+import { syncTournament } from '../services/importer.js';
+import { repairMissingResults } from '../services/resultsRepair.js';
 import { optimizeUpload } from '../utils/images.js';
 
 const router = Router();
@@ -101,38 +102,6 @@ router.delete(
 const participationsCache = new Map(); // userId → { at, events }
 const CACHE_MS = 10 * 60 * 1000;
 
-// Réparation automatique : tournoi du site où le joueur a joué sur start.gg mais où sa place
-// manque (profil importé supprimé, import incomplet…). Le classement du tournoi est réimporté
-// depuis start.gg : sa place et ses points reviennent sur son compte. Une tentative par tournoi
-// toutes les 6 h au plus.
-const repairTried = new Map(); // id du tournoi → date de la dernière tentative
-const REPAIR_EVERY_MS = 6 * 3600 * 1000;
-
-async function repairMissingResults(userId, events) {
-  const played = events.filter((e) => e.placement && e.completed);
-  if (!played.length) return 0;
-  const missing = await query(
-    `SELECT t.id FROM tournaments t
-      WHERE t.source = 'startgg' AND t.external_id IN (?) AND t.results_imported_at IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM tournament_results r WHERE r.tournament_id = t.id AND r.user_id = ?)`,
-    [played.map((e) => e.id), userId],
-  );
-  const todo = missing.filter((m) => Date.now() - (repairTried.get(m.id) || 0) > REPAIR_EVERY_MS);
-  if (!todo.length) return 0;
-  todo.forEach((m) => repairTried.set(m.id, Date.now()));
-  (async () => {
-    for (const m of todo) {
-      try {
-        await recheckImportedResults(m.id);
-      } catch (e) {
-        console.error('[résultats]', `réparation du tournoi ${m.id} :`, e.message);
-      }
-    }
-    participationsCache.delete(userId);
-  })();
-  return todo.length;
-}
-
 router.get(
   '/participations',
   ah(async (req, res) => {
@@ -170,7 +139,7 @@ router.get(
       site: byExt[e.id] ? { slug: byExt[e.id].slug, points: Number(byExt[e.id].points) } : null,
     }));
     // Places manquantes sur le site (toutes années) : récupérées en arrière-plan
-    const repairing = await repairMissingResults(req.user.id, cached.events).catch(() => 0);
+    const repairing = await repairMissingResults(req.user.id, cached.events, () => participationsCache.delete(req.user.id)).catch(() => 0);
     const played = items.filter((e) => e.placement);
     const best = played.reduce((m, e) => (m == null || e.placement < m ? e.placement : m), null);
     res.json({

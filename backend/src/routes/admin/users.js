@@ -12,8 +12,8 @@ const router = Router();
 router.get(
   '/',
   ah(async (req, res) => {
-    const { q, role, imported } = z
-      .object({ q: z.string().max(80).optional(), role: z.string().optional(), imported: z.enum(['0', '1']).optional() })
+    const { q, role, imported, startgg } = z
+      .object({ q: z.string().max(80).optional(), role: z.string().optional(), imported: z.enum(['0', '1']).optional(), startgg: z.enum(['all', '0', '1']).optional() })
       .parse(req.query);
     // Les joueurs importés depuis start.gg / Challonge (non réclamés) sont listés à part
     const where = ["u.status <> 'deleted'", imported === '1' ? "u.status = 'unclaimed'" : "u.status <> 'unclaimed'"];
@@ -26,18 +26,29 @@ router.get(
       where.push('u.role = ?');
       params.push(role);
     }
+    // Compte start.gg relié (liaison prouvée : OAuth ou code dans la bio)
+    const LINKED = "EXISTS (SELECT 1 FROM external_accounts a WHERE a.user_id = u.id AND a.provider = 'startgg' AND a.external_player_id IS NOT NULL)";
+    if (startgg === '1') where.push(LINKED);
+    if (startgg === '0') where.push(`NOT ${LINKED}`);
     const rows = await query(
       `SELECT u.id, u.email, u.role, u.permissions, u.status, u.is_demo, u.created_at, u.last_login_at,
               p.gamertag, p.display_name,
               (SELECT COUNT(*) FROM registrations r WHERE r.user_id = u.id AND r.status <> 'cancelled') AS registrations,
-              (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id = u.id AND s.status = 'active') AS devices
+              (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id = u.id AND s.status = 'active') AS devices,
+              sg.slug AS startgg_slug, sg.display_name AS startgg_name
          FROM users u JOIN profiles p ON p.user_id = u.id
+         LEFT JOIN external_accounts sg ON sg.user_id = u.id AND sg.provider = 'startgg' AND sg.external_player_id IS NOT NULL
         WHERE ${where.join(' AND ')}
         ORDER BY FIELD(u.role,'admin','organizer','player'), p.gamertag LIMIT 5000`,
       params,
     );
     res.json({
-      users: rows.map((u) => ({ ...u, permissions: json(u.permissions, {}) || {}, is_demo: Boolean(u.is_demo) })),
+      users: rows.map((u) => ({
+        ...u,
+        permissions: json(u.permissions, {}) || {},
+        is_demo: Boolean(u.is_demo),
+        startgg: u.startgg_slug || u.startgg_name ? { name: u.startgg_name || null, url: u.startgg_slug ? `https://www.start.gg/${u.startgg_slug}` : null } : null,
+      })),
       permission_keys: ORGANIZER_PERMISSIONS,
     });
   }),

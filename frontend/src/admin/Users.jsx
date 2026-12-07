@@ -77,15 +77,16 @@ export default function Users() {
   const toast = useToast();
   const [q, setQ] = useState('');
   const [role, setRole] = useState('all');
+  const [sgFilter, setSgFilter] = useState('all');
   const [view, setView] = useState('comptes');
   const { data, loading, error, reload } = useFetch(
-    view === 'reclamations' ? null : `/admin/users?role=${role}&imported=${view === 'importes' ? 1 : 0}${q.length > 1 ? `&q=${encodeURIComponent(q)}` : ''}`,
+    view === 'reclamations' ? null : `/admin/users?role=${role}&startgg=${view === 'importes' ? 'all' : sgFilter}&imported=${view === 'importes' ? 1 : 0}${q.length > 1 ? `&q=${encodeURIComponent(q)}` : ''}`,
   );
   const [edit, setEdit] = useState(null);
   const [link, setLink] = useState(null);
   // 30 comptes par page ; retour à la page 1 quand l'onglet, la recherche ou le rôle change
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [view, q, role]);
+  useEffect(() => setPage(1), [view, q, role, sgFilter]);
   const all = data?.users || [];
   const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
   const current = Math.min(page, pages);
@@ -126,19 +127,42 @@ export default function Users() {
           <option value="all">Tous les rôles</option>
           {Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+        {view === 'comptes' && (
+          <select className="input" style={{ flex: '0 1 200px' }} value={sgFilter} onChange={(e) => setSgFilter(e.target.value)} aria-label="Filtrer par liaison start.gg">
+            <option value="all">start.gg : tous</option>
+            <option value="1">start.gg relié</option>
+            <option value="0">start.gg non relié</option>
+          </select>
+        )}
       </div>
+      {view === 'comptes' && data?.users && (
+        <p className="small">
+          {data.users.length} compte{data.users.length > 1 ? 's' : ''} · <b>{data.users.filter((u) => u.startgg).length}</b> relié{data.users.filter((u) => u.startgg).length > 1 ? 's' : ''} à start.gg
+        </p>
+      )}
       <ErrorBox error={error} onRetry={reload} />
       {loading && <Loading />}
       {data && (
         <div className="card table-wrap">
           <table className="table responsive">
-            <thead><tr><th>Joueur</th><th>E-mail</th><th>Rôle</th><th>Inscriptions</th><th>Appareils</th><th>Dernière connexion</th><th /></tr></thead>
+            <thead><tr><th>Joueur</th><th>E-mail</th><th>Rôle</th><th>start.gg</th><th>Inscriptions</th><th>Appareils</th><th>Dernière connexion</th><th /></tr></thead>
             <tbody>
               {shown.map((u) => (
                 <tr key={u.id}>
                   <td data-label="Joueur"><b>{u.gamertag}</b> <DemoBadge show={u.is_demo} />{u.status === 'suspended' && <span className="pill red" style={{ marginLeft: 6 }}>Suspendu</span>}{u.status === 'unclaimed' && <span className="pill grey" style={{ marginLeft: 6 }}>Importé</span>}</td>
                   <td data-label="E-mail" className="small">{u.email}</td>
                   <td data-label="Rôle"><span className={`pill ${u.role === 'admin' ? 'red' : u.role === 'organizer' ? 'amber' : 'grey'}`}>{ROLE_LABELS[u.role]}</span></td>
+                  <td data-label="start.gg">
+                    {u.startgg ? (
+                      u.startgg.url ? (
+                        <a className="pill green" href={u.startgg.url} target="_blank" rel="noopener noreferrer" title={u.startgg.name || ''}>✓ Relié{u.startgg.name ? ` · ${u.startgg.name}` : ''}</a>
+                      ) : (
+                        <span className="pill green">✓ Relié{u.startgg.name ? ` · ${u.startgg.name}` : ''}</span>
+                      )
+                    ) : (
+                      <span className="small">Non relié</span>
+                    )}
+                  </td>
                   <td data-label="Inscriptions" className="mono">{u.registrations}</td>
                   <td data-label="Appareils" className="mono">{u.devices}</td>
                   <td data-label="Connexion" className="small">{u.last_login_at ? fmtDateShort(u.last_login_at) : '—'}</td>

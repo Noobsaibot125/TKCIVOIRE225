@@ -9,6 +9,7 @@ import { syncPlayerCountries } from './services/countries.js';
 import { startggTokenAvailable } from './integrations/startgg.js';
 import { discoverAll } from './services/discovery.js';
 import { watchIvorianScene } from './services/sceneWatch.js';
+import { repairAllLinkedPlayers } from './services/resultsRepair.js';
 import { announceIfSlotDue } from './services/announce.js';
 import { createBackup, listBackups } from './services/backup.js';
 import { storageStatus } from './services/system.js';
@@ -128,6 +129,24 @@ if (config.integrations.syncEnabled) {
     }
   });
   console.info('[scène] surveillance start.gg Côte d’Ivoire toutes les 3 minutes');
+
+  // Places manquantes des joueurs reliés à start.gg (profil importé supprimé…) : récupérées
+  // 3 min après le démarrage puis toutes les 6 h
+  let repairing = false;
+  const repairResults = async () => {
+    if (repairing || !startggTokenAvailable()) return;
+    repairing = true;
+    try {
+      const r = await repairAllLinkedPlayers();
+      if (r.tournaments) console.info(`[résultats] places récupérées : ${r.players} joueur(s), ${r.tournaments} tournoi(s) réimporté(s)`);
+    } catch (err) {
+      console.error('[résultats]', err.message);
+    } finally {
+      repairing = false;
+    }
+  };
+  setTimeout(repairResults, 3 * 60 * 1000).unref();
+  cron.schedule('20 */6 * * *', repairResults);
 }
 
 // ---------- Stockage et sauvegardes ----------
