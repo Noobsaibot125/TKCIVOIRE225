@@ -5,6 +5,7 @@ import { Brand } from './ui.jsx';
 import UserMenu from './UserMenu.jsx';
 import PushOnboarding from './PushOnboarding.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { catchUpMissedNotifications } from '../lib/missedNotifications.js';
 
 const NAV = [
   { to: '/', label: 'Accueil', icon: 'home', end: true },
@@ -20,6 +21,29 @@ export default function Layout() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+
+  // Notifications du jour manquées (téléphone hors connexion, appli fermée…) : affichées en
+  // notifications flottantes à l'ouverture, au retour d'internet et au retour sur l'appli.
+  // Petit délai : le téléphone reçoit d'abord celles gardées par le service push, sans doublon.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return undefined;
+    let timer;
+    const later = (opts) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => catchUpMissedNotifications(opts), 5000);
+    };
+    const onVisible = () => document.visibilityState === 'visible' && later();
+    const onOnline = () => later({ minIntervalMs: 0 });
+    later({ minIntervalMs: 0 });
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [userId]);
 
   return (
     <div className="app">

@@ -10,6 +10,7 @@ import { registerPlayer, unregisterPlayer, findPublicTournament, registrationFie
 import { getStandings } from '../services/ranking.js';
 import * as startgg from '../integrations/startgg.js';
 import { utcToLocalParts } from '../utils/time.js';
+import { jobVisuals } from '../services/notifThumb.js';
 import { normalizePhone } from '../utils/phone.js';
 import { discoverForUser } from '../services/discovery.js';
 import { syncTournament } from '../services/importer.js';
@@ -455,6 +456,27 @@ router.get(
       [req.user.id],
     );
     res.json({ notifications: rows });
+  }),
+);
+
+// Notifications du jour pas encore lues : réaffichées en notifications flottantes par
+// l'application à l'ouverture / au retour de la connexion (celles jamais affichées sur l'appareil).
+router.get(
+  '/notifications/missed',
+  ah(async (req, res) => {
+    const rows = await query(
+      `SELECT n.id, n.job_id, n.title, n.body, n.url, n.created_at, j.tournament_id, j.idempotency_key
+         FROM user_notifications n JOIN notification_jobs j ON j.id = n.job_id
+        WHERE n.user_id = ? AND n.read_at IS NULL AND n.created_at >= UTC_DATE()
+        ORDER BY n.created_at ASC, n.id ASC LIMIT 10`,
+      [req.user.id],
+    );
+    const notifications = [];
+    for (const r of rows) {
+      const visuals = await jobVisuals({ tournament_id: r.tournament_id, idempotency_key: r.idempotency_key, url: r.url }).catch(() => ({}));
+      notifications.push({ id: r.id, jobId: r.job_id, title: r.title, body: r.body, url: r.url || '/', created_at: r.created_at, tag: `job-${r.job_id}`, ...visuals });
+    }
+    res.json({ notifications });
   }),
 );
 

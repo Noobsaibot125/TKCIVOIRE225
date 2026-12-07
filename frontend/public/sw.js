@@ -3,7 +3,9 @@
  * - Ne met JAMAIS en cache les appels /api : une inscription exige le réseau (pas de simulation hors ligne).
  * - Reçoit et affiche les notifications Web Push.
  */
-const VERSION = 'tci-v6';
+const VERSION = 'tci-v7';
+// Notifications déjà affichées sur cet appareil (partagé avec src/lib/missedNotifications.js)
+const SHOWN_CACHE = 'tci-shown';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png?v=2', '/icons/icon-512.png?v=2'];
 
 self.addEventListener('install', (event) => {
@@ -14,7 +16,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SHOWN_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -65,7 +67,11 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { title: "Tekken Côte d'Ivoire", body: event.data ? event.data.text() : '' };
   }
-  event.waitUntil(
+  // Mémorise la notification comme affichée : l'application ne la réaffichera pas au rattrapage
+  const remember = data.jobId
+    ? caches.open(SHOWN_CACHE).then((c) => c.put(`/__shown/${data.jobId}`, new Response(String(Date.now())))).catch(() => {})
+    : Promise.resolve();
+  event.waitUntil(Promise.all([remember,
     self.registration.showNotification(data.title || "Tekken Côte d'Ivoire", {
       body: data.body || '',
       // Miniature à droite : affiche du tournoi concerné, sinon le logo du site
@@ -84,7 +90,7 @@ self.addEventListener('push', (event) => {
       data: { url: data.url || '/' },
       lang: 'fr',
     }),
-  );
+  ]));
 });
 
 self.addEventListener('notificationclick', (event) => {

@@ -137,3 +137,10 @@ test('Annonces : 8 h / 14 h / 20 h, textes jusqu’à la clôture des inscriptio
   a = announcementText({ ...t, registration_deadline: null, announced_at: 'x' }, new Date('2026-12-05T08:00:00Z'));
   assert.ok(a.body.includes("Dernier jour pour t'inscrire (clôture à 15:00) !"));
 });
+
+import { ttlUntilEndOfDay } from '../src/services/push.js';
+test('Push : conservée jusqu’à minuit (Abidjan) pour les téléphones hors connexion', () => {
+  assert.equal(ttlUntilEndOfDay(new Date('2026-12-07T20:00:00Z')), 4 * 3600);
+  assert.equal(ttlUntilEndOfDay(new Date('2026-12-07T08:00:00Z')), 16 * 3600);
+  assert.equal(ttlUntilEndOfDay(new Date('2026-12-07T23:59:50Z')), 60); // minimum 1 min
+});
