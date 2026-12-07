@@ -186,7 +186,7 @@ function MyParticipations({ onLink }) {
   if (!data.linked) {
     return (
       <Empty title="Lie ton profil start.gg" action={<button className="btn btn-primary btn-sm" onClick={onLink}>Lier mon profil start.gg</button>}>
-        Une fois ton profil lié, tous les tournois start.gg auxquels tu as participé cette année s'affichent ici, avec ta place finale.
+        Une fois ton profil lié, tous les tournois TEKKEN start.gg auxquels tu as participé cette année s'affichent ici, avec ta place finale.
       </Empty>
     );
   }

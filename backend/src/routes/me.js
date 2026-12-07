@@ -117,7 +117,8 @@ router.get(
       participationsCache.set(req.user.id, cached);
     }
     const yearOf = (d) => Number(utcToLocalParts(d).date.slice(0, 4));
-    const events = cached.events.filter((e) => e.startsAt);
+    // Site 100 % Tekken : les tournois d'autres jeux (Street Fighter…) ne sont pas affichés
+    const events = cached.events.filter((e) => e.startsAt && e.isTekken);
     const years = [...new Set(events.map((e) => yearOf(e.startsAt)))].sort((a, b) => b - a);
     const current = new Date().getUTCFullYear();
     const year = Number(req.query.year) || (years.includes(current) ? current : years[0] || current);
