@@ -206,6 +206,12 @@ function MyParticipations({ onLink }) {
         </button>
       </div>
 
+      {data.repairing > 0 && (
+        <div className="alert info">
+          Récupération de {data.repairing > 1 ? `tes places dans ${data.repairing} tournois` : 'ta place dans 1 tournoi'} du site depuis start.gg… Recharge la page dans une minute : tes points et ton classement seront à jour.
+        </div>
+      )}
+
       <div className="part-summary">
         <div><b className="mono">{s.events}</b><span>tournoi{s.events > 1 ? 's' : ''} en {data.year}</span></div>
         <div><b className="mono">{s.best_placement ? ordinal(s.best_placement) : '—'}</b><span>meilleure place</span></div>
