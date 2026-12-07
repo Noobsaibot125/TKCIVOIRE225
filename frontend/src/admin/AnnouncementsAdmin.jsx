@@ -54,7 +54,7 @@ export function AnnouncementsSection({ compact = false }) {
       body: item.body || '',
       link: item.link || '',
       image_url: item.image_url || '',
-      // Déjà en ligne : l'enregistrer ne renvoie pas de notification
+      // Déjà en ligne : l'enregistrer envoie une notification « Mise à jour »
       was_published: Boolean(item.id && item.is_published),
     });
   };
@@ -325,9 +325,12 @@ export function AnnouncementsSection({ compact = false }) {
           </Field>
 
           <Switch label="Publier sur le site (page d'accueil)" checked={edit.is_published} onChange={(v) => setEdit({ ...edit, is_published: v })} />
-          {canPin && edit.is_published && !edit.notified && !edit.was_published && (
+          {canPin && edit.is_published && (
             <p className="small" style={{ margin: '4px 0 8px' }}>
-              <Icon name="bell" size={12} /> À la publication, tous les membres reçoivent une notification (une seule fois, avec l'image en miniature).
+              <Icon name="bell" size={12} />{' '}
+              {edit.notified || edit.was_published
+                ? 'En enregistrant, tous les membres reçoivent une notification « Mise à jour » (une seule toutes les 10 minutes).'
+                : 'À la publication, tous les membres reçoivent une notification avec l’image en miniature.'}
             </p>
           )}
           {canPin && <Switch label="Épingler en haut des annonces" checked={edit.is_pinned} onChange={(v) => setEdit({ ...edit, is_pinned: v })} />}

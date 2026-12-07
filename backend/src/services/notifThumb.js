@@ -53,7 +53,7 @@ export async function notificationThumb(src) {
 /** Visuels d'une tâche de notification : miniature (icon) + grande image (image) quand on la déplie. */
 export async function jobVisuals(job) {
   let poster = null;
-  const annId = /^announcement:(\d+)$/.exec(job.idempotency_key || '')?.[1];
+  const annId = /^announcement:(\d+)(?::maj:\d+)?$/.exec(job.idempotency_key || '')?.[1];
   if (annId) {
     poster = (await one('SELECT image_url FROM announcements WHERE id = ?', [annId]))?.image_url || null;
   } else if (job.tournament_id) {

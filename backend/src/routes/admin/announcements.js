@@ -68,11 +68,13 @@ const annSchema = z
 const notifyKey = (id) => `announcement:${id}`;
 
 /**
- * Notifie tous les membres de la première publication d'une annonce par un administrateur.
- * Une seule fois par annonce (clé d'idempotence unique) : dépublier / republier ou modifier
- * l'annonce ne renvoie rien. Retourne true si la notification part.
+ * Notifie tous les membres d'une annonce publiée par un administrateur.
+ *  - première publication : « Titre » (une seule fois par annonce) ;
+ *  - mise à jour d'une annonce déjà notifiée : « Mise à jour : Titre », au plus une fois
+ *    toutes les 10 minutes par annonce (plusieurs corrections d'affilée = une seule notification).
+ * Retourne true si la notification part.
  */
-async function notifyFirstPublication(req, id) {
+async function notifyAnnouncement(req, id) {
   if (!isAdmin(req.user)) return false;
   const a = await one('SELECT * FROM announcements WHERE id = ? AND is_published = 1', [id]);
   if (!a) return false;
@@ -81,24 +83,26 @@ async function notifyFirstPublication(req, id) {
   const body =
     text.slice(0, 200) ||
     (ranking ? `Le classement${a.circuit_name ? ` ${a.circuit_name}` : ''} vient d'être publié.` : 'Nouvelle annonce de la communauté.');
+  const first = !(await one('SELECT id FROM notification_jobs WHERE idempotency_key = ?', [notifyKey(a.id)]));
+  const title = ranking ? `Classement : ${a.title}` : a.title;
   let jobId;
   try {
     jobId = await createJob({
       kind: 'manual',
       category: 'announcements',
       target: 'all_members',
-      title: ranking ? `Classement : ${a.title}` : a.title,
+      title: first ? title : `Mise à jour : ${title}`.slice(0, 120),
       body,
       // Lien interne de l'annonce, sinon l'accueil où défilent les annonces
       url: a.link && a.link.startsWith('/') ? a.link : '/',
       createdBy: req.user.id,
-      key: notifyKey(a.id),
+      key: first ? notifyKey(a.id) : `${notifyKey(a.id)}:maj:${Math.floor(Date.now() / 600000)}`,
     });
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') return false;
     throw e;
   }
-  await audit(req, 'announcement.notified', 'announcement', a.id, { job_id: jobId });
+  await audit(req, 'announcement.notified', 'announcement', a.id, { job_id: jobId, update: !first });
   // Envoi tout de suite, sans faire attendre l'administrateur (le planificateur reste le filet de sécurité)
   runJob(jobId).catch(() => {});
   return true;
@@ -174,7 +178,7 @@ router.post(
       title: d.title,
       circuit: d.circuit_name || null,
     });
-    const notified = d.is_published ? await notifyFirstPublication(req, r.insertId) : false;
+    const notified = d.is_published ? await notifyAnnouncement(req, r.insertId) : false;
     res.status(201).json({ id: r.insertId, notified });
   }),
 );
@@ -226,8 +230,8 @@ router.put(
       published: d.is_published,
       image_updated: imageChanged,
     });
-    // Uniquement au passage brouillon → publiée : modifier une annonce déjà en ligne ne notifie pas
-    const notified = d.is_published && !a.is_published ? await notifyFirstPublication(req, a.id) : false;
+    // Annonce en ligne : première publication ou mise à jour, tous les membres sont prévenus
+    const notified = d.is_published ? await notifyAnnouncement(req, a.id) : false;
     res.json({ ok: true, notified });
   }),
 );
