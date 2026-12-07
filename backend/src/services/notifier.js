@@ -10,7 +10,7 @@ export const TARGETS = {
   all_members: 'Tous les membres',
   all_subscribers: 'Tous les abonnés push',
   all_players: 'Tous les gamers',
-  players_not_registered: 'Gamers pas encore inscrits au tournoi',
+  players_not_registered: 'Membres pas encore inscrits au tournoi',
   tournament_registrants: 'Inscrits au tournoi',
   tournament_present: 'Présents validés au tournoi',
   tournament_results: 'Joueurs classés (message personnel)',
@@ -40,10 +40,13 @@ export async function resolveRecipients(job) {
       rows = await query("SELECT id FROM users WHERE status = 'active' AND role = 'player'");
       break;
     case 'players_not_registered':
+      // Tous les membres (gamers, organisateurs, admins : ils jouent aussi) pas encore inscrits,
+      // sauf l'organisateur qui a créé ce tournoi (inutile de l'inviter à son propre tournoi)
       rows = await query(
-        `SELECT u.id FROM users u WHERE u.status = 'active' AND u.role = 'player'
-            AND u.id NOT IN (SELECT r.user_id FROM registrations r WHERE r.tournament_id = ? AND r.status IN ('confirmed','waitlisted','pending'))`,
-        [job.tournament_id],
+        `SELECT u.id FROM users u WHERE u.status = 'active' AND u.role IN ('player','organizer','admin')
+            AND u.id NOT IN (SELECT r.user_id FROM registrations r WHERE r.tournament_id = ? AND r.status IN ('confirmed','waitlisted','pending'))
+            AND u.id NOT IN (SELECT t.created_by FROM tournaments t JOIN users c ON c.id = t.created_by AND c.role = 'organizer' WHERE t.id = ?)`,
+        [job.tournament_id, job.tournament_id],
       );
       break;
     case 'all_subscribers':

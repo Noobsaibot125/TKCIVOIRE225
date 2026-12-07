@@ -114,9 +114,15 @@ test('normalizePhone : formats ivoiriens et internationaux', () => {
   assert.equal(normalizePhone('abc'), null);
 });
 
-import { announcementText, ANNOUNCE_CRON } from '../src/services/announce.js';
+import { announcementText, ANNOUNCE_CRON, currentAnnounceSlot } from '../src/services/announce.js';
 test('Annonces : 8 h / 14 h / 20 h, textes jusqu’à la clôture des inscriptions', () => {
   assert.equal(ANNOUNCE_CRON, '0 8,14,20 * * *');
+  // Créneau rattrapable pendant toute l'heure (redémarrage du serveur pile à 14 h)
+  assert.equal(currentAnnounceSlot(new Date('2026-12-07T14:00:00Z')), '2026-12-07T14:00:00.000Z');
+  assert.equal(currentAnnounceSlot(new Date('2026-12-07T14:37:12Z')), '2026-12-07T14:00:00.000Z');
+  assert.equal(currentAnnounceSlot(new Date('2026-12-07T15:00:00Z')), null);
+  assert.equal(currentAnnounceSlot(new Date('2026-12-07T08:59:59Z')), '2026-12-07T08:00:00.000Z');
+  assert.equal(currentAnnounceSlot(new Date('2026-12-07T00:30:00Z')), null);
   const t = { title: 'Dojo #8', venue: 'Cocody', starts_at: '2026-12-05T15:00:00Z', registration_deadline: '2026-12-03T22:00:00Z', announced_at: null };
   let a = announcementText(t, new Date('2026-11-22T08:00:00Z'));
   assert.equal(a.title, 'Nouveau tournoi : Dojo #8');

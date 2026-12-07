@@ -9,7 +9,7 @@ import { syncPlayerCountries } from './services/countries.js';
 import { startggTokenAvailable } from './integrations/startgg.js';
 import { discoverAll } from './services/discovery.js';
 import { watchIvorianScene } from './services/sceneWatch.js';
-import { ANNOUNCE_CRON, announceOpenTournaments } from './services/announce.js';
+import { announceIfSlotDue } from './services/announce.js';
 import { createBackup, listBackups } from './services/backup.js';
 import { storageStatus } from './services/system.js';
 import { audit } from './utils/misc.js';
@@ -39,19 +39,21 @@ if (config.scheduler.enabled) {
   });
   console.info('[planificateur] actif (vérification chaque minute)');
 
-  // Annonces des tournois ouverts aux inscriptions : 8 h, 14 h, 20 h (Abidjan)
-  cron.schedule(
-    ANNOUNCE_CRON,
-    async () => {
-      try {
-        const n = await announceOpenTournaments();
-        if (n) console.info(`[annonces] ${n} tournoi(s) annoncé(s) aux gamers`);
-      } catch (err) {
-        console.error('[annonces]', err.message);
-      }
-    },
-    { timezone: 'Africa/Abidjan' },
-  );
+  // Annonces des tournois ouverts aux inscriptions : 8 h, 14 h, 20 h (Abidjan). Vérifié chaque
+  // minute (et non une seule fois pile à l'heure) pour rattraper un créneau manqué.
+  let announcing = false;
+  cron.schedule('* * * * *', async () => {
+    if (announcing) return;
+    announcing = true;
+    try {
+      const n = await announceIfSlotDue();
+      if (n) console.info(`[annonces] ${n} tournoi(s) annoncé(s) aux gamers`);
+    } catch (err) {
+      console.error('[annonces]', err.message);
+    } finally {
+      announcing = false;
+    }
+  });
 }
 
 // Nettoyage toutes les 10 min : inscriptions jamais confirmées (et leur photo).

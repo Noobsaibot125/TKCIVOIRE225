@@ -33,6 +33,27 @@ export function announcementText(t, now = new Date()) {
   };
 }
 
+/** Heure de début (UTC) du créneau d'annonce en cours, ou null hors créneau (8 h-8 h 59, 14 h-14 h 59, 20 h-20 h 59). */
+export function currentAnnounceSlot(now = new Date()) {
+  const hour = parseInt(fmt(now, { hour: 'numeric', hourCycle: 'h23' }), 10); // « 14 h » en français
+  if (!ANNOUNCE_HOURS.includes(hour)) return null;
+  return new Date(Math.floor(now.getTime() / 3600000) * 3600000).toISOString();
+}
+
+let lastSlotDone = null;
+/**
+ * Appelé chaque minute par le planificateur. Un créneau manqué pile à l'heure (serveur redémarré,
+ * redéploiement, minuterie en retard) est rattrapé pendant toute l'heure du créneau ; les clés
+ * d'unicité empêchent tout doublon.
+ */
+export async function announceIfSlotDue(now = new Date()) {
+  const slot = currentAnnounceSlot(now);
+  if (!slot || slot === lastSlotDone) return 0;
+  const n = await announceOpenTournaments(now);
+  lastSlotDone = slot;
+  return n;
+}
+
 /** Créneau 8 h / 14 h / 20 h : programme une annonce par tournoi ouvert aux inscriptions. */
 export async function announceOpenTournaments(now = new Date()) {
   const rows = await query(
