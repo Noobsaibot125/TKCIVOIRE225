@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -17,8 +17,12 @@ export default function TournamentDetail() {
   const { data, loading, error, reload } = useFetch(`/tournaments/${slug}`, [user?.id]);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef(null);
   const t = data?.tournament;
   useDocumentTitle(t?.title || 'Tournoi');
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   // Gamer lié à start.gg pas encore vu comme inscrit : on vérifie tout de suite sur start.gg
   // (à l'ouverture de la page et au retour sur l'onglet après s'être inscrit là-bas).
@@ -103,9 +107,54 @@ export default function TournamentDetail() {
     { label: 'Inscription', value: state.label, tone: state.tone },
   ];
 
+  const shareTournament = async () => {
+    const url = new URL(`/tournois/${t.slug}`, window.location.origin).href;
+    const text = `${t.title} · ${fmtDateLong(t.starts_at)}${t.venue ? ` · ${t.venue}` : ''}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title: `${t.title} — Tekken Côte d'Ivoire`, text, url });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      toast('Lien du tournoi copié.');
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      toast('Impossible de copier le lien.', 'error');
+    }
+  };
+
   return (
     <main className="main">
-      <BackLink to="/tournois" label="Retour aux tournois" />
+      <div className="detail-topbar">
+        <BackLink to="/tournois" label="Retour aux tournois" />
+        <button
+          type="button"
+          className={`btn btn-sm share-btn ${copied ? 'btn-success' : 'btn-ghost'}`}
+          onClick={shareTournament}
+          aria-label="Partager le lien de ce tournoi"
+        >
+          <Icon name={copied ? 'check' : 'share'} size={14} />
+          {copied ? 'Lien copié' : 'Partager'}
+        </button>
+      </div>
       <div className="detail-layout">
         <div>
           <div className={`poster ${t.poster_url ? 'has-img' : ''}`} style={t.poster_url ? { backgroundImage: `url(${t.poster_url})` } : undefined}>

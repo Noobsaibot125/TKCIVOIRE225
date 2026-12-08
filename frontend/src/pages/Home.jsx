@@ -218,23 +218,18 @@ export default function Home() {
   const slides = orderForSlider(list);
   const featured = slides[0];
   const others = list.filter((t) => t !== featured);
-  const words = (home.title || 'Le combat continue.').split(' ');
-  const cut = Math.ceil(words.length / 2);
-  const titleA = words.slice(0, cut).join(' ');
-  const titleB = words.slice(cut);
+  const homeTitle = (home.title || 'Le combat continue.').trim();
+  const singleLineTitle = homeTitle.length <= 28;
+  const titleScale = Math.max(12.2, Number((homeTitle.length * 0.642).toFixed(2)));
 
   return (
     <main className="main">
       <div className="eyebrow">{home.eyebrow || 'La communauté en mouvement'}</div>
-      <h1 className="h1">
-        {titleA}
-        {titleB.length > 0 && (
-          <>
-            {' '}
-            <br className="home-title-br" />
-            {titleB.join(' ')}
-          </>
-        )}
+      <h1
+        className={`h1${singleLineTitle ? ' home-title' : ''}`}
+        style={singleLineTitle ? { '--title-ch': titleScale } : undefined}
+      >
+        {homeTitle}
       </h1>
       <p className="sub" style={{ maxWidth: 520 }}>
         {home.subtitle || 'Retrouve les prochains tournois, inscris-toi et suis les performances de la communauté.'}
