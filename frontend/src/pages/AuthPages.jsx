@@ -511,7 +511,7 @@ export function Forgot() {
           onResend={async () => {
             const r = await api.post('/auth/forgot', { email: form.email });
             setStep({ dev_code: r.dev_code });
-            return 'Si le compte existe, un nouveau code a été envoyé.';
+            return 'Un nouveau code a été envoyé.';
           }}
           onVerify={async (code) => {
             await api.post('/auth/reset/verify', { email: form.email, code });
@@ -531,7 +531,14 @@ export function Forgot() {
         <Field label="E-mail" id="f-email" error={errors.email}>
           <input id="f-email" className="input" type="email" value={form.email} onChange={set('email')} autoComplete="email" />
         </Field>
-        <ErrorBox error={error} />
+        {/* Adresse inconnue : message sous le champ + lien pour créer un compte (pas de doublon dans l'encadré) */}
+        {errors.email && error?.status === 400 && /Aucun compte/.test(error.message) ? (
+          <p className="small" style={{ marginTop: 6 }}>
+            Pas encore de compte ? <Link to="/inscription" className="linkbtn">Crée ton compte</Link>
+          </p>
+        ) : (
+          <ErrorBox error={error} />
+        )}
         <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} disabled={busy}>{busy ? 'Envoi…' : 'Recevoir un code'}</button>
       </form>
       <p className="note"><Link to="/connexion" className="linkbtn">Retour à la connexion</Link></p>

@@ -376,7 +376,15 @@ router.post(
   authLimiter,
   ah(async (req, res) => {
     const { email } = z.object({ email: emailSchema }).parse(req.body);
-    const user = await one("SELECT id FROM users WHERE email = ? AND status = 'active'", [email]);
+    // Adresse inconnue : on le dit clairement (choix de l'organisation, plutôt qu'une réponse neutre)
+    const account = await one("SELECT id, status FROM users WHERE email = ? AND status <> 'unclaimed'", [email]);
+    if (!account || account.status === 'deleted') {
+      throw badRequest("Aucun compte n'existe avec cette adresse e-mail. Vérifie l'adresse ou crée un compte.", {
+        email: "Aucun compte n'existe avec cette adresse e-mail.",
+      });
+    }
+    if (account.status !== 'active') throw badRequest('Ce compte est suspendu. Contacte un administrateur.', { email: 'Compte suspendu.' });
+    const user = account;
     let devCode;
     if (user) {
       const last = await one("SELECT created_at FROM password_resets WHERE user_id = ? AND kind = 'code' ORDER BY id DESC LIMIT 1", [user.id]);
@@ -393,10 +401,9 @@ router.post(
         if (devCodesExposed()) devCode = code;
       }
     }
-    // Réponse identique que le compte existe ou non (pas d'énumération des comptes)
     res.json({
       ok: true,
-      message: `Si un compte existe avec cette adresse, un code à 6 chiffres vient d'être envoyé (valable ${OTP_TTL_MINUTES} min).`,
+      message: `Un code à 6 chiffres vient d'être envoyé (valable ${OTP_TTL_MINUTES} min).`,
       ...(devCode ? { dev_code: devCode } : {}),
     });
   }),
