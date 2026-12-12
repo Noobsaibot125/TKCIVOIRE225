@@ -261,6 +261,26 @@ export async function searchUpcomingTournaments({ countryCode = null, name = nul
   return (data?.tournaments?.nodes || []).map(normalizeTournament);
 }
 
+/**
+ * Le bracket de l'événement est-il publié ? (matchs générés ET au moins un joueur placé dans un
+ * match : un tableau vide ou une simple liste d'inscrits ne compte pas).
+ */
+export async function isBracketPublished(eventId, token) {
+  for (let page = 1, total = 1; page <= total && page <= 6; page++) {
+    const data = await gql(
+      `query($id: ID!, $page: Int!) { event(id: $id) { sets(page: $page, perPage: 40, sortType: STANDARD) {
+         pageInfo { totalPages } nodes { slots { entrant { id } } } } } }`,
+      { id: eventId, page },
+      token,
+    );
+    const sets = data?.event?.sets;
+    if (!sets?.nodes?.length) return false;
+    total = sets.pageInfo?.totalPages || 1;
+    if (sets.nodes.some((n) => (n.slots || []).some((sl) => sl?.entrant))) return true;
+  }
+  return false;
+}
+
 /** Inscrits d'un événement (toutes les pages) : sert à afficher « inscrit » dans le profil des joueurs liés. */
 export async function getEventEntrants(eventId, token) {
   const out = [];

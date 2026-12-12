@@ -1,5 +1,6 @@
 // Import et synchronisation automatique des tournois start.gg / Challonge.
 import { announceNewTournament } from './announce.js';
+import { createJob } from './notifier.js';
 import bcrypt from 'bcryptjs';
 import { config } from '../config.js';
 import { query, one, tx } from '../db.js';
@@ -587,6 +588,13 @@ export async function syncTournament(tournamentId) {
     }
     if (dateChanged || closed) await syncReminderJobs(t.id);
     const linked = await syncEntrants(t, entrants);
+    const bracket =
+      t.source === 'startgg' && !event.completed
+        ? await notifyBracketPublished(t).catch((e) => {
+            console.error('[bracket]', t.title, ':', e.message);
+            return false;
+          })
+        : false;
     let results = null;
     if (standings) results = await importResults(t, standings, t.source);
     return {
@@ -596,12 +604,44 @@ export async function syncTournament(tournamentId) {
       linked_players: linked,
       registrations_closed: closed || registrationsClosed(event.startsAt || t.starts_at, deadline),
       date_changed: Boolean(dateChanged),
+      bracket_notified: bracket,
       results,
     };
   } catch (err) {
     await query('UPDATE tournaments SET sync_error = ?, last_synced_at = UTC_TIMESTAMP() WHERE id = ?', [String(err.message).slice(0, 490), t.id]);
     throw err;
   }
+}
+
+/**
+ * Bracket publié sur start.gg : notification « Bracket disponible » à tous les gamers, une
+ * seule fois (clé bracket:<id>). Vérifié à chaque synchronisation (toutes les 15 min) pour les
+ * tournois publiés qui commencent dans moins de 7 jours ou sont en cours.
+ */
+export async function notifyBracketPublished(t) {
+  if (!['open', 'closed'].includes(t.status) || t.is_demo || t.visibility === 'private') return false;
+  if (new Date(t.starts_at).getTime() > Date.now() + 7 * 86400000) return false;
+  const key = `bracket:${t.id}`;
+  if (await one('SELECT id FROM notification_jobs WHERE idempotency_key = ?', [key])) return false;
+  if (!(await startgg.isBracketPublished(t.external_id, await startggTokenFor(t.created_by)))) return false;
+  try {
+    await createJob({
+      tournamentId: t.id,
+      kind: 'change',
+      category: 'reminders',
+      // Tous les gamers : les inscrits start.gg n'ont pas tous relié leur compte au site
+      target: 'all_players',
+      title: `Bracket disponible : ${t.title}`.slice(0, 120),
+      body: 'Le bracket est en ligne : découvre les affiches du premier tour et l’heure des matchs.',
+      url: `/tournois/${t.slug}`,
+      key,
+    });
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return false;
+    throw e;
+  }
+  await audit(SYSTEM, 'tournament.bracket_published', 'tournament', t.id, {});
+  return true;
 }
 
 /** Passage automatique : tous les tournois importés encore en attente de résultats. */
