@@ -413,6 +413,33 @@ const resetSchema = z
   .refine((d) => d.password === d.password_confirm, { path: ['password_confirm'], message: 'Les mots de passe ne correspondent pas.' })
   .refine((d) => d.token || (d.email && d.code), { path: ['code'], message: 'Saisis le code reçu par e-mail.' });
 
+/** Vérifie le code de réinitialisation reçu par e-mail (chaque erreur compte comme un essai). */
+async function checkResetCode(email, code) {
+  const user = await one("SELECT id FROM users WHERE email = ? AND status = 'active'", [email]);
+  const row = user
+    ? await one("SELECT * FROM password_resets WHERE user_id = ? AND kind = 'code' AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.id])
+    : null;
+  if (!row) throw badRequest('Code expiré ou invalide. Demande un nouveau code.', { code: 'Code expiré' });
+  if (row.attempts >= OTP_MAX_ATTEMPTS) throw badRequest('Trop de tentatives. Demande un nouveau code.', { code: 'Trop de tentatives' });
+  if (!codeMatches(code, row.code_salt, row.token_hash)) {
+    await query('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?', [row.id]);
+    const left = OTP_MAX_ATTEMPTS - row.attempts - 1;
+    throw badRequest(left > 0 ? `Code incorrect. Encore ${left} essai(s).` : 'Code incorrect. Demande un nouveau code.', { code: 'Code incorrect' });
+  }
+  return row;
+}
+
+// Étape 1 : le code est-il bon ? (ne change rien ; le mot de passe est choisi à l'étape 2)
+router.post(
+  '/reset/verify',
+  authLimiter,
+  ah(async (req, res) => {
+    const d = z.object({ email: emailSchema, code: codeSchema }).parse(req.body);
+    await checkResetCode(d.email, d.code);
+    res.json({ ok: true });
+  }),
+);
+
 router.post(
   '/reset',
   authLimiter,
@@ -424,17 +451,7 @@ router.post(
       row = await one("SELECT * FROM password_resets WHERE kind = 'link' AND token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()", [sha256(d.token)]);
       if (!row) throw badRequest('Lien invalide ou expiré. Refais une demande de réinitialisation.');
     } else {
-      const user = await one("SELECT id FROM users WHERE email = ? AND status = 'active'", [d.email]);
-      row = user
-        ? await one("SELECT * FROM password_resets WHERE user_id = ? AND kind = 'code' AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1", [user.id])
-        : null;
-      if (!row) throw badRequest('Code expiré ou invalide. Demande un nouveau code.', { code: 'Code expiré' });
-      if (row.attempts >= OTP_MAX_ATTEMPTS) throw badRequest('Trop de tentatives. Demande un nouveau code.', { code: 'Trop de tentatives' });
-      if (!codeMatches(d.code, row.code_salt, row.token_hash)) {
-        await query('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?', [row.id]);
-        const left = OTP_MAX_ATTEMPTS - row.attempts - 1;
-        throw badRequest(left > 0 ? `Code incorrect. Encore ${left} essai(s).` : 'Code incorrect. Demande un nouveau code.', { code: 'Code incorrect' });
-      }
+      row = await checkResetCode(d.email, d.code);
     }
     await query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(d.password, 12), row.user_id]);
     await query('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE id = ?', [row.id]);

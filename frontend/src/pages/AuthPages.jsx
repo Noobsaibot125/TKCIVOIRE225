@@ -420,7 +420,7 @@ function VerifyCode({ email, devCode, onVerify, onResend, onBack, title = 'Véri
   );
 }
 
-/** Mot de passe oublié : e-mail → code à 6 chiffres + nouveau mot de passe (avec confirmation). */
+/** Mot de passe oublié : e-mail → code à 6 chiffres → page « nouveau mot de passe » (avec confirmation). */
 export function Forgot() {
   useDocumentTitle('Mot de passe oublié');
   const navigate = useNavigate();
@@ -429,8 +429,10 @@ export function Forgot() {
   // Étape « code » restaurée si la page a été rechargée (seul l'e-mail est conservé)
   const [step, setStepState] = useState(() => (draft?.pending ? {} : null)); // { dev_code }
   const [done, setDone] = useState(false);
+  const [verifiedCode, setVerifiedCode] = useState(null); // code validé par le serveur (étape 3)
   const setStep = (v) => {
     setStepState(v);
+    setVerifiedCode(null);
     writeDraft('reset', { fields: { email: form.email }, pending: v ? { email: form.email } : null });
   };
 
@@ -452,14 +454,59 @@ export function Forgot() {
     );
   }
 
+  // Étape 3 : code validé → choix du nouveau mot de passe (page à part)
+  if (step && verifiedCode) {
+    const mismatch = form.password_confirm && form.password !== form.password_confirm;
+    return (
+      <main className="main narrow">
+        <div className="panel" style={{ padding: 22 }}>
+          <div className="eyebrow">Code validé</div>
+          <h1 className="h2" style={{ marginTop: 8 }}>Choisis un nouveau mot de passe.</h1>
+          <p className="sub">Pour le compte <b style={{ color: 'var(--text)' }}>{form.email}</b>.</p>
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (form.password.length < 8) return setErrors({ password: 'Le mot de passe doit contenir au moins 8 caractères.' });
+              if (form.password !== form.password_confirm) return setErrors({ password_confirm: 'Les mots de passe ne correspondent pas.' });
+              run(async () => {
+                try {
+                  await api.post('/auth/reset', { email: form.email, code: verifiedCode, password: form.password, password_confirm: form.password_confirm });
+                } catch (err) {
+                  // Code expiré entre-temps : retour à la saisie du code
+                  if (err.fields?.code) setVerifiedCode(null);
+                  throw err;
+                }
+                clearDraft('reset');
+                setDone(true);
+              });
+            }}
+          >
+            <Field label="Nouveau mot de passe" id="f-pw" error={errors.password} help="8 caractères minimum.">
+              <PasswordInput id="f-pw" value={form.password} onChange={set('password')} autoComplete="new-password" autoFocus />
+            </Field>
+            <Field label="Confirmer le nouveau mot de passe" id="f-pw2" error={errors.password_confirm || (mismatch ? 'Les mots de passe ne correspondent pas.' : null)}>
+              <PasswordInput id="f-pw2" value={form.password_confirm} onChange={set('password_confirm')} autoComplete="new-password" />
+            </Field>
+            <ErrorBox error={error} />
+            <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} disabled={busy}>
+              {busy ? 'Enregistrement…' : 'Changer mon mot de passe'}
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  // Étape 2 : saisie du code reçu par e-mail (vérifié dès que les 6 chiffres sont saisis)
   if (step) {
     return (
       <main className="main narrow">
         <VerifyCode
           email={form.email}
           devCode={step.dev_code}
-          title="Choisis un nouveau mot de passe."
-          submitLabel="Changer mon mot de passe"
+          title="Saisis le code reçu par e-mail."
+          submitLabel="Valider le code"
           onBack={() => setStep(null)}
           onResend={async () => {
             const r = await api.post('/auth/forgot', { email: form.email });
@@ -467,20 +514,10 @@ export function Forgot() {
             return 'Si le compte existe, un nouveau code a été envoyé.';
           }}
           onVerify={async (code) => {
-            if (form.password.length < 8) throw new Error('Le nouveau mot de passe doit contenir au moins 8 caractères.');
-            if (form.password !== form.password_confirm) throw new Error('Les mots de passe ne correspondent pas.');
-            await api.post('/auth/reset', { email: form.email, code, password: form.password, password_confirm: form.password_confirm });
-            clearDraft('reset');
-            setDone(true);
+            await api.post('/auth/reset/verify', { email: form.email, code });
+            setVerifiedCode(code);
           }}
-        >
-          <Field label="Nouveau mot de passe" id="f-pw" help="8 caractères minimum.">
-            <PasswordInput id="f-pw" value={form.password} onChange={set('password')} autoComplete="new-password" />
-          </Field>
-          <Field label="Confirmer le nouveau mot de passe" id="f-pw2" error={form.password_confirm && form.password !== form.password_confirm ? 'Les mots de passe ne correspondent pas.' : null}>
-            <PasswordInput id="f-pw2" value={form.password_confirm} onChange={set('password_confirm')} autoComplete="new-password" />
-          </Field>
-        </VerifyCode>
+        />
       </main>
     );
   }
