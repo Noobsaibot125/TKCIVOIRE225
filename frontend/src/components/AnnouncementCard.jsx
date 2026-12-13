@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fmtDateShort } from '../lib/format.js';
 import Icon from './Icon.jsx';
@@ -7,12 +7,55 @@ import { DemoBadge } from './ui.jsx';
 /** Carte d'annonce ou de classement visuel de circuit (image cliquable en plein écran). */
 export default function AnnouncementCard({ item }) {
   const [zoom, setZoom] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const cardRef = useRef(null);
   const isRanking = item.kind === 'ranking';
   const updated = item.image_updated_at || item.published_at;
 
+  // Lien partagé (« ?annonce=ID ») : l'annonce s'ouvre directement en grand, la carte est mise en vue
+  useEffect(() => {
+    if (!item.id || new URLSearchParams(window.location.search).get('annonce') !== String(item.id)) return;
+    cardRef.current?.scrollIntoView({ block: 'center' });
+    if (item.image_url) setZoom(true);
+  }, [item.id, item.image_url]);
+
+  // Partage du lien de l'annonce : feuille de partage du téléphone, sinon copie dans le presse-papiers
+  const share = async () => {
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set('annonce', item.id);
+    const title = item.circuit_name ? `${item.circuit_name} — ${item.title}` : item.title;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${title} — Tekken Côte d'Ivoire`, text: title, url: url.href });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url.href);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url.href;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      window.prompt('Copie ce lien :', url.href);
+    }
+  };
+
   return (
     <>
-      <article className={`panel ann-card ${isRanking ? 'is-ranking' : ''}`}>
+      <article ref={cardRef} className={`panel ann-card ${isRanking ? 'is-ranking' : ''}`}>
         <div className="ann-head">
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             {isRanking ? (
@@ -84,6 +127,9 @@ export default function AnnouncementCard({ item }) {
                 <a href={item.image_url} target="_blank" rel="noreferrer" className="btn btn-sm">
                   <Icon name="external" size={13} /> Ouvrir
                 </a>
+                <button type="button" className="circlebtn" onClick={share} aria-label={copied ? 'Lien copié' : "Partager le lien de l'annonce"} title={copied ? 'Lien copié' : 'Partager'}>
+                  <Icon name={copied ? 'check' : 'share'} size={16} />
+                </button>
                 <button type="button" className="circlebtn" onClick={() => setZoom(false)} aria-label="Fermer">
                   <Icon name="x" size={16} />
                 </button>
