@@ -10,6 +10,8 @@ import { startggTokenAvailable } from './integrations/startgg.js';
 import { discoverAll } from './services/discovery.js';
 import { watchIvorianScene } from './services/sceneWatch.js';
 import { repairAllLinkedPlayers } from './services/resultsRepair.js';
+import { watchLiveStreams } from './services/streams.js';
+import { refreshReplays } from './services/replays.js';
 import { announceIfSlotDue } from './services/announce.js';
 import { createBackup, listBackups } from './services/backup.js';
 import { storageStatus } from './services/system.js';
@@ -129,6 +131,35 @@ if (config.integrations.syncEnabled) {
     }
   });
   console.info('[scène] surveillance start.gg Côte d’Ivoire toutes les 3 minutes');
+
+  // Direct : toutes les 2 min, tournois start.gg qui commencent dans l'heure ou viennent de commencer
+  // (chaînes + notification « en direct » une seule fois) ; rediffusions des tournois terminés toutes les 10 min
+  let watchingLive = false;
+  cron.schedule('*/2 * * * *', async () => {
+    if (watchingLive || !startggTokenAvailable()) return;
+    watchingLive = true;
+    try {
+      const r = await watchLiveStreams();
+      if (r.notified) console.info(`[stream] ${r.notified} notification(s) « en direct » envoyée(s)`);
+    } catch (err) {
+      console.error('[stream]', err.message);
+    } finally {
+      watchingLive = false;
+    }
+  });
+  let findingReplays = false;
+  cron.schedule('*/10 * * * *', async () => {
+    if (findingReplays || !startggTokenAvailable()) return;
+    findingReplays = true;
+    try {
+      const r = await refreshReplays();
+      if (r.found) console.info(`[rediffusion] ${r.found} tournoi(s) avec rediffusion trouvée`);
+    } catch (err) {
+      console.error('[rediffusion]', err.message);
+    } finally {
+      findingReplays = false;
+    }
+  });
 
   // Places manquantes des joueurs reliés à start.gg (profil importé supprimé…) : récupérées
   // 3 min après le démarrage puis toutes les 6 h

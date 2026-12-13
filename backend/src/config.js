@@ -57,6 +57,11 @@ export const config = {
       tokenUrl: process.env.STARTGG_TOKEN_URL || 'https://api.start.gg/oauth/access_token',
       refreshUrl: process.env.STARTGG_REFRESH_URL || 'https://api.start.gg/oauth/refresh',
     },
+    // API Twitch (facultatif) : retrouver les rediffusions Twitch. Clés gratuites sur dev.twitch.tv/console
+    twitch: {
+      clientId: (process.env.TWITCH_CLIENT_ID || '').trim(),
+      clientSecret: (process.env.TWITCH_CLIENT_SECRET || '').trim(),
+    },
     challonge: {
       apiKey: process.env.CHALLONGE_API_KEY || '',
       apiUrl: (process.env.CHALLONGE_API_URL || 'https://api.challonge.com/v1').replace(/\/$/, ''),

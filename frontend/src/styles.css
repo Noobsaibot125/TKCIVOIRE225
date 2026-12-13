@@ -716,3 +716,7 @@ pre.code { background: #0f1116; border: 1px solid var(--line); border-radius: 8p
 .basis-table > div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: #171a22; border: 1px solid #2b303b; font-size: 13px; }
 .basis-table b { color: var(--accent); }
 .basis-t { color: inherit; }
+
+/* ---------- Stream / rediffusion d'un tournoi ---------- */
+.stream-panel.is-live { border-color: rgba(255, 90, 95, .55); box-shadow: 0 0 0 1px rgba(255, 90, 95, .25) inset; }
+.stream-panel .btn { display: inline-flex; align-items: center; gap: 6px; }

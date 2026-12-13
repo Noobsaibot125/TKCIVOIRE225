@@ -10,7 +10,7 @@ import { BackLink, ErrorBox, Field, Loading, Switch, useToast } from '../compone
 const EMPTY = {
   title: '', subtitle: '', description: '', rules_text: '', game_version: '', poster_url: '',
   starts_at: '', ends_at: '', registration_deadline: '', venue: '', address: '', practical_info: '',
-  organizer_name: '', format: '', entry_fee: '', payment_instructions: '', rewards: '', contact: '', external_link: '', registration_url: '',
+  organizer_name: '', format: '', entry_fee: '', payment_instructions: '', rewards: '', contact: '', external_link: '', stream_url: '', replay_url: '', registration_url: '',
   capacity: '', waitlist_enabled: false, allow_unregister: true, is_featured: false, visibility: 'public',
   registration_fields: { display_name: 'optional', discord: 'optional', phone: 'hidden', note: 'hidden' },
   ranking_ids: [],
@@ -256,6 +256,8 @@ export default function TournamentForm() {
             {T('rewards', 'Récompenses', { area: !!isAdmin, placeholder: isAdmin ? undefined : 'Ex. 50 000 FCFA au vainqueur' })}
             {T('contact', 'Contact', { placeholder: isAdmin ? undefined : 'Ex. 07 07 07 07 07 (WhatsApp)' })}
             {isAdmin && T('external_link', 'Lien externe', { type: 'url' })}
+            {T('stream_url', 'Lien du stream', { type: 'url', help: 'Twitch ou YouTube. Les tournois start.gg reprennent automatiquement les chaînes déclarées sur start.gg.' })}
+            {T('replay_url', 'Lien de la rediffusion', { type: 'url', help: 'Facultatif : sinon la rediffusion est cherchée automatiquement après le tournoi.' })}
           </div>
         </section>
 

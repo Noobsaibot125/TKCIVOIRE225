@@ -5,6 +5,7 @@ import { config, pushEnabled } from '../config.js';
 import { ah, notFound } from '../utils/errors.js';
 import { getSetting } from '../services/settings.js';
 import { serializeTournament, registrationCounts, findPublicTournament, registrationFields } from '../services/tournaments.js';
+import { streamInfo } from '../services/streams.js';
 import { getStandings } from '../services/ranking.js';
 import { getBracket, bracketState } from '../services/brackets.js';
 
@@ -74,7 +75,8 @@ router.get(
       [...params, f.limit || 100],
     );
     const counts = await registrationCounts(rows.map((r) => r.id));
-    res.json({ tournaments: rows.map((t) => serializeTournament(t, counts[t.id])) });
+    const live = await streamInfo(rows.map((r) => r.id));
+    res.json({ tournaments: rows.map((t) => ({ ...serializeTournament(t, counts[t.id]), is_live: Boolean(live[t.id]?.is_live) })) });
   }),
 );
 
@@ -86,6 +88,7 @@ router.get(
     const counts = await registrationCounts([t.id]);
     const out = serializeTournament(t, counts[t.id]);
     out.registration_fields = await registrationFields(t);
+    out.stream = (await streamInfo([t.id]))[t.id] || { is_live: false, channels: [], replays: [] };
     // Lien vers la page de l'organisateur
     const org = await one(
       "SELECT p.gamertag FROM tournaments x JOIN users u ON u.id = x.created_by AND u.role IN ('organizer','admin') AND u.status = 'active' JOIN profiles p ON p.user_id = u.id WHERE x.id = ?",

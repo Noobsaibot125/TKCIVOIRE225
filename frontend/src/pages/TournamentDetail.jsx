@@ -8,6 +8,7 @@ import Icon from '../components/Icon.jsx';
 import { PhaseTag } from '../components/TournamentCard.jsx';
 import { BackLink, DemoBadge, ErrorBox, Loading, Pill, StatusPill, useToast } from '../components/ui.jsx';
 import { PublicBracket } from '../components/BracketView.jsx';
+import StreamPanel from '../components/StreamPanel.jsx';
 
 export default function TournamentDetail() {
   const { slug } = useParams();
@@ -188,6 +189,8 @@ export default function TournamentDetail() {
               <b>Tournoi annulé.</b> {t.cancelled_reason || ''}
             </div>
           )}
+
+          <StreamPanel stream={t.stream} completed={['completed', 'past'].includes(phase)} />
 
           <div className="panel">
             <div className="paneltitle">À propos du tournoi</div>

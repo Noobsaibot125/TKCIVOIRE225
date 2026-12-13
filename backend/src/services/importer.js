@@ -554,12 +554,14 @@ export async function syncTournament(tournamentId) {
     let standings = null;
     let entrants = null;
     let deadline = t.registration_deadline;
+    let streamsJson = null;
     if (t.source === 'startgg') {
       const token = await startggTokenFor(t.created_by);
       const remote = await startgg.getTournament(t.external_slug, token);
       event = remote.events.find((e) => e.id === t.external_id);
       if (!event) throw new HttpError(404, "L'événement n'existe plus sur start.gg.");
       deadline = remote.registrationClosesAt;
+      streamsJson = JSON.stringify(startgg.normalizeStreams(remote.streams));
       if (event.completed && !t.results_imported_at && !t.results_published_at) {
         const s = await startggStandingsWithPlay(t.external_id, token);
         standings = s.standings;
@@ -576,8 +578,8 @@ export async function syncTournament(tournamentId) {
     const dateChanged = newStart && toSqlDate(t.starts_at) !== newStart;
     await query(
       `UPDATE tournaments SET starts_at = COALESCE(?, starts_at), registration_deadline = ?, external_entrants = ?,
-              last_synced_at = UTC_TIMESTAMP(), sync_error = NULL WHERE id = ?`,
-      [newStart, toSqlDate(deadline), event.entrants ?? t.external_entrants, t.id],
+              last_synced_at = UTC_TIMESTAMP(), sync_error = NULL, streams = COALESCE(?, streams) WHERE id = ?`,
+      [newStart, toSqlDate(deadline), event.entrants ?? t.external_entrants, streamsJson, t.id],
     );
     // Date limite dépassée (ou tournoi commencé) : inscriptions closes automatiquement
     let closed = false;

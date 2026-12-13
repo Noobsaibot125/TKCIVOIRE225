@@ -6,6 +6,7 @@ import { PHASE, REG_STATE, fmtDayMonth, fmtTime, tournamentPhase } from '../lib/
 /** Étiquette « En cours » / « À venir » / « Terminé » (point rouge animé quand le tournoi se joue). */
 export function PhaseTag({ t }) {
   const phase = tournamentPhase(t);
+  if (t.is_live && ['live', 'upcoming'].includes(phase)) return <span className="tag tag-live"><span className="live-dot">En direct</span></span>;
   if (phase === 'live') return <span className="tag tag-live"><span className="live-dot">En cours</span></span>;
   return <span className={`tag tag-${phase}`}>{PHASE[phase].label}</span>;
 }

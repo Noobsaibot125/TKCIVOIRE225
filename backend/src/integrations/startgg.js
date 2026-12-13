@@ -76,7 +76,9 @@ const BASE_FIELDS = `
   primaryContact primaryContactType owner { id location { country } player { gamerTag } }
   images { url type }
   events { id name slug state startAt numEntrants videogame { id name displayName } }`;
-const TOURNAMENT_FIELDS = `${BASE_FIELDS} admins { id }`;
+// Chaînes de stream déclarées par l'organisateur (Twitch : nom ; YouTube : identifiant de chaîne UC…)
+const STREAM_FIELDS = 'streams { id streamId streamName streamSource isOnline streamStatus }';
+const TOURNAMENT_FIELDS = `${BASE_FIELDS} ${STREAM_FIELDS} admins { id }`;
 
 const sec = (t) => (t ? new Date(t * 1000) : null);
 
@@ -110,6 +112,7 @@ export function normalizeTournament(t) {
     ownerCountry: t.owner?.location?.country || null,
     countryCode: t.countryCode || null,
     isOnline: Boolean(t.isOnline),
+    streams: t.streams || [],
     events: (t.events || []).map((e) => ({
       id: String(e.id),
       name: e.name,
@@ -124,6 +127,40 @@ export function normalizeTournament(t) {
   };
 }
 
+const STREAM_SOURCES = {
+  TWITCH: { key: 'twitch', label: 'Twitch' },
+  YOUTUBE: { key: 'youtube', label: 'YouTube' },
+};
+
+/** Chaînes start.gg → { source, label, name, id, url, videos_url, online } (Twitch et YouTube uniquement). */
+export function normalizeStreams(list) {
+  const out = [];
+  const seen = new Set();
+  for (const s of list || []) {
+    const src = STREAM_SOURCES[String(s.streamSource || '').toUpperCase()];
+    const name = String(s.streamName || '').trim();
+    const id = s.streamId ? String(s.streamId) : null;
+    if (!src || !name) continue;
+    let url;
+    let videos;
+    if (src.key === 'twitch') {
+      if (!/^[A-Za-z0-9_]{2,40}$/.test(name)) continue;
+      url = `https://www.twitch.tv/${name}`;
+      videos = `${url}/videos?filter=archives&sort=time`;
+    } else {
+      // YouTube : l'identifiant de chaîne (UC…) donne un lien exact ; sinon on ignore (le nom seul est ambigu)
+      if (!id || !/^UC[\w-]{20,}$/.test(id)) continue;
+      url = `https://www.youtube.com/channel/${id}/live`;
+      videos = `https://www.youtube.com/channel/${id}/streams`;
+    }
+    const key = `${src.key}:${(src.key === 'twitch' ? name : id).toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ source: src.key, label: src.label, name, id, url, videos_url: videos, online: Boolean(s.isOnline) });
+  }
+  return out;
+}
+
 export async function getTournament(slug, token) {
   let data;
   try {
@@ -131,7 +168,7 @@ export async function getTournament(slug, token) {
   } catch (e) {
     // La liste des admins peut être refusée selon les droits du jeton : on réessaie sans
     if (!/admins/i.test(e.message)) throw e;
-    data = await gql(`query($slug: String!) { tournament(slug: $slug) { ${BASE_FIELDS} } }`, { slug }, token);
+    data = await gql(`query($slug: String!) { tournament(slug: $slug) { ${BASE_FIELDS} ${STREAM_FIELDS} } }`, { slug }, token);
   }
   if (!data?.tournament) throw new HttpError(404, 'Tournoi introuvable sur start.gg (vérifie le lien, ou le tournoi est privé).');
   return normalizeTournament(data.tournament);
