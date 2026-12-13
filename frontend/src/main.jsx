@@ -25,6 +25,29 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 // En développement il est aussi enregistré afin de pouvoir tester le push sur localhost.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('Service worker non enregistré :', err));
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        // Appli installée gardée ouverte des jours : on cherche une nouvelle version au retour sur
+        // l'appli, au retour d'internet et toutes les heures
+        const check = () => reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+        window.addEventListener('online', check);
+        setInterval(check, 60 * 60 * 1000);
+      })
+      .catch((err) => console.warn('Service worker non enregistré :', err));
   });
+
+  // Nouvelle version prête : rechargement automatique dès que l'appli passe en arrière-plan
+  // (jamais en pleine saisie), pour ne pas rester sur du code périmé.
+  if (navigator.serviceWorker.controller) {
+    let updated = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      updated = true;
+      if (document.visibilityState === 'hidden') window.location.reload();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (updated && document.visibilityState === 'hidden') window.location.reload();
+    });
+  }
 }
