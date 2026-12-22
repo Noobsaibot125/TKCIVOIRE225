@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OFFICIAL_CONFIG, categoryConfig, rankEntries, withEvolution } from '../src/services/ivoire.js';
+import { OFFICIAL_EVENTS, asEntry } from '../src/services/ivoireOfficial.js';
 import { computeTournamentPoints, normalizeRuleConfig } from '../src/services/ranking.js';
 
 const award = (category, positions) => {
@@ -54,4 +55,18 @@ test('évolution par rapport au classement avant le dernier tournoi', () => {
 test('un seul tournoi : ni évolution ni « nouveau » ; ajustement manuel hors participations', () => {
   const r = withEvolution([e(1, 1, 15), { user_id: 1, tournament_id: null, points: 3, starts_at: null }]);
   assert.deepEqual([r[0].points, r[0].tournaments, r[0].is_new], [18, 1, false]);
+});
+
+test('tournois repris du classement officiel : points conformes au barème, sans doublon', () => {
+  for (const ev of OFFICIAL_EVENTS) {
+    const allowed = new Set([0, ...OFFICIAL_CONFIG.categories[ev.category].map((t) => t.points)]);
+    assert.ok(ev.points.every(([, p]) => allowed.has(p)), ev.title);
+    assert.equal(new Set(ev.points.map(([id]) => id)).size, ev.points.length);
+  }
+});
+
+test('une ligne reprise compte comme une participation, un ajustement manuel non', () => {
+  const rows = [e(1, 1, 6), { user_id: 1, tournament_id: null, points: 10, official_event: 'gaming-chill-2026' }, { user_id: 1, tournament_id: null, points: 2, official_event: null }];
+  const [r] = rankEntries(rows.map(asEntry));
+  assert.deepEqual([r.points, r.tournaments, r.last_points], [18, 2, 10]);
 });

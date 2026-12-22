@@ -299,7 +299,14 @@ function RankingBasis({ rule, tournaments }) {
         Tournois comptabilisés ({n})
       </div>
       {n ? (
-        tournaments.map((t) => (
+        tournaments.map((t) => t.source === 'official' ? (
+          <div className="mini basis-t" key={t.id}>
+            <div>
+              <b>{t.title}</b>
+              <span className="small">{HOMOLOGATION[t.homologation]?.label} · points repris du {t.source_label}</span>
+            </div>
+          </div>
+        ) : (
           <Link className="mini basis-t" key={t.id} to={`/tournois/${t.slug}`}>
             <div>
               <b>{t.title}</b>
@@ -391,15 +398,14 @@ function ExplainModal({ ranking, player, onClose }) {
       {state.entries?.map((e, i) => (
         <div className="mini" key={i}>
           <div>
-            <b>{e.tournament_title || 'Ajustement manuel'}</b>
+            <b>{e.tournament_title || e.detail.title || 'Ajustement manuel'}</b>
             <span className="small">
               {e.detail.category ? `${HOMOLOGATION[e.detail.category]?.label} · ` : ''}
               {e.detail.position ? `Position ${e.detail.position} · ` : ''}
               {e.detail.present_players ? `${e.detail.present_players} présents · ` : ''}
               {e.detail.rule}
               {e.detail.reason ? ` · ${e.detail.reason}` : ''}
-              {' · '}
-              {fmtDateShort(e.starts_at || e.created_at)}
+              {!e.detail.official_event && ` · ${fmtDateShort(e.starts_at || e.created_at)}`}
             </span>
           </div>
           <b className="mono">{e.points > 0 ? `+${e.points}` : e.points}</b>

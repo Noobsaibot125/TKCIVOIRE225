@@ -5,6 +5,7 @@
 import { query, one, json } from '../db.js';
 import { utcToLocalParts } from '../utils/time.js';
 import { nationalRankingSql, rankingCountryOptions } from './countries.js';
+import { asEntry } from './ivoireOfficial.js';
 
 export const FIRST_YEAR = 2026; // entrée en vigueur de la charte : 1er janvier 2026
 
@@ -137,7 +138,7 @@ export function withEvolution(entries) {
 export async function getIvoireStandings(seasonId) {
   const national = nationalRankingSql('pr', { memberSql: 'pp.is_unclaimed = 0', ...(await rankingCountryOptions()) });
   const rows = await query(
-    `SELECT rp.user_id, rp.points, rp.tournament_id, t.starts_at,
+    `SELECT rp.user_id, rp.points, rp.tournament_id, t.starts_at, JSON_UNQUOTE(JSON_EXTRACT(rp.detail, '$.official_event')) AS official_event,
             pp.gamertag, pp.display_name, pp.avatar_url, pp.main_character, pp.is_unclaimed,
             CASE WHEN pp.is_unclaimed = 0 AND ea.slug IS NOT NULL THEN CONCAT('https://www.start.gg/', ea.slug) END AS startgg_url
        FROM ranking_points rp
@@ -154,7 +155,7 @@ export async function getIvoireStandings(seasonId) {
       { gamertag: r.gamertag, display_name: r.display_name, avatar_url: r.avatar_url, main_character: r.main_character, is_unclaimed: Boolean(r.is_unclaimed), startgg_url: r.startgg_url },
     ]),
   );
-  return withEvolution(rows)
+  return withEvolution(rows.map(asEntry))
     .map((u) => ({ ...info.get(u.user_id), ...u }))
     .sort((a, b) => a.rank - b.rank || a.gamertag.localeCompare(b.gamertag, 'fr'));
 }

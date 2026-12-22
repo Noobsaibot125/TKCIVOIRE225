@@ -2,6 +2,7 @@
 // immédiat du Ranking Ivoire. Le classement « Saison » n'est jamais modifié.
 import { query, one } from '../db.js';
 import { applyTournamentPoints } from './ranking.js';
+import { importOfficialResults } from './ivoireOfficial.js';
 import { CATEGORIES, FIRST_YEAR, ensureIvoireSeason, linkTournamentToIvoire } from './ivoire.js';
 
 export async function listForHomologation() {
@@ -35,7 +36,7 @@ export async function homologate(tournamentId, homologation, actorId) {
 
 /** Au démarrage : crée le classement et calcule les tournois homologués qui n'ont pas encore leurs points. */
 export async function syncIvoire() {
-  await ensureIvoireSeason(FIRST_YEAR);
+  await importOfficialResults(await ensureIvoireSeason(FIRST_YEAR), FIRST_YEAR);
   const rows = await query(
     `SELECT t.id FROM tournaments t
       WHERE t.homologation IN (?) AND t.is_demo = 0 AND t.results_published_at IS NOT NULL AND t.starts_at >= ?

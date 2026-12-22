@@ -7,6 +7,7 @@ import { getSetting } from '../services/settings.js';
 import { serializeTournament, registrationCounts, findPublicTournament, registrationFields } from '../services/tournaments.js';
 import { streamInfo } from '../services/streams.js';
 import { getIvoireStandings } from '../services/ivoire.js';
+import { officialEventsOf } from '../services/ivoireOfficial.js';
 import { getStandings } from '../services/ranking.js';
 import { getBracket, bracketState } from '../services/brackets.js';
 
@@ -222,11 +223,15 @@ router.get(
         ORDER BY t.starts_at DESC`,
       [season.id],
     );
+    const official = season.type === 'ivoire' ? await officialEventsOf(season.id) : [];
+    const counted = [...tournaments.map((t) => ({ ...t, played: Number(t.played), absent: Number(t.absent) })), ...official]
+      .sort((a, b) => new Date(b.starts_at || b.order) - new Date(a.starts_at || a.order))
+      .map(({ order, ...t }) => t);
     res.json({
       ranking: { ...season, is_demo: Boolean(season.is_demo) },
       rule: rule ? { name: rule.name, config: json(rule.config, {}) } : null,
       standings,
-      tournaments: tournaments.map((t) => ({ ...t, played: Number(t.played), absent: Number(t.absent) })),
+      tournaments: counted,
     });
   }),
 );

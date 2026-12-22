@@ -221,7 +221,7 @@ function EntriesModal({ data, onClose, reload }) {
           <div className="mini" key={e.id}>
             <div>
               <b>{e.gamertag} · {e.points > 0 ? '+' : ''}{e.points} pts</b>
-              <span className="small">{e.tournament_title || 'Hors tournoi'} · {e.detail.rule}{e.detail.reason ? ` · ${e.detail.reason}` : ''} · {fmtDateTime(e.created_at)}{e.created_by_gamertag ? ` · ${e.created_by_gamertag}` : ''}</span>
+              <span className="small">{e.tournament_title || e.detail.title || 'Hors tournoi'} · {e.detail.rule}{e.detail.reason ? ` · ${e.detail.reason}` : ''} · {fmtDateTime(e.created_at)}{e.created_by_gamertag ? ` · ${e.created_by_gamertag}` : ''}</span>
             </div>
             {e.source === 'manual_adjustment' && <button className="btn btn-sm btn-danger" onClick={() => remove(e)}>Supprimer</button>}
           </div>
