@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
-import { fmtDateTime, RANKING_TYPES } from '../lib/format.js';
+import { fmtDateTime, HOMOLOGATION, RANKING_TYPES } from '../lib/format.js';
 import { AdminHead } from './AdminLayout.jsx';
+import HomologationModal from './HomologationModal.jsx';
 import Icon from '../components/Icon.jsx';
 import { DemoBadge, Empty, ErrorBox, Field, Loading, Modal, Switch, useToast } from '../components/ui.jsx';
 
@@ -18,6 +19,7 @@ export default function RankingsAdmin() {
   const [rule, setRule] = useState(null);
   const [entries, setEntries] = useState(null);
   const [countriesOpen, setCountriesOpen] = useState(false);
+  const [homologOpen, setHomologOpen] = useState(false);
 
   const saveSeason = async () => {
     try {
@@ -49,6 +51,7 @@ export default function RankingsAdmin() {
         sub="Aucun barème chiffré n'est imposé : chaque classement a sa propre règle, modifiable et historisée."
         actions={
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-sm" onClick={() => setHomologOpen(true)}>Homologation (Ranking Ivoire)</button>
             <button className="btn btn-sm" onClick={() => setCountriesOpen(true)}>Pays (Côte d'Ivoire)</button>
             <button className="btn btn-primary" onClick={() => setSeason({ name: '', type: 'season', description: '', starts_on: '', ends_on: '', status: 'draft' })}><Icon name="plus" size={14} /> Nouveau classement</button>
           </div>
@@ -67,7 +70,7 @@ export default function RankingsAdmin() {
               </div>
               <div className="row" style={{ gap: 6 }}>
                 <button className="btn btn-sm" onClick={() => setSeason({ ...s, starts_on: s.starts_on?.slice?.(0, 10) || '', ends_on: s.ends_on?.slice?.(0, 10) || '' })}>Modifier</button>
-                <button className="btn btn-sm" onClick={() => setRule({ season: s, name: s.rule?.name || `Barème ${s.name}`, config: s.rule?.config || EMPTY_RULE, recompute: false })}>Barème</button>
+                <button className="btn btn-sm" onClick={() => setRule({ season: s, name: s.rule?.name || `Barème ${s.name}`, config: s.rule?.config || EMPTY_RULE, recompute: s.type === 'ivoire', cat: s.type === 'ivoire' ? 'mineur' : null })}>Barème</button>
                 <button className="btn btn-sm btn-ghost" onClick={() => openEntries(s)}>Points & ajustements</button>
               </div>
             </div>
@@ -75,7 +78,9 @@ export default function RankingsAdmin() {
               {s.rule ? (
                 <>
                   Barème actif : <b>{s.rule.name}</b> —{' '}
-                  {s.rule.config.points_by_position.map((p) => `${p.from === p.to ? p.from : `${p.from}-${p.to}`}e : ${p.points}`).join(' · ') || 'aucune tranche'} · autres classés : {s.rule.config.default_points} · participation : {s.rule.config.participation_points}
+                  {s.rule.config.categories
+                    ? ['mineur', 'standard', 'majeur'].map((k) => `${HOMOLOGATION[k].label} (${(s.rule.config.categories[k] || []).map((p) => p.points).join('/')})`).join(' · ')
+                    : tiersText(s.rule.config.points_by_position)} · autres classés : {s.rule.config.default_points} · participation : {s.rule.config.participation_points}
                   {s.rule.config.require_verified_attendance ? ' · présence vérifiée requise' : ''}
                   {s.rule.config.min_present_players ? ` · min. ${s.rule.config.min_present_players} présents` : ''}
                 </>
@@ -91,8 +96,8 @@ export default function RankingsAdmin() {
         <Modal title={season.id ? 'Modifier le classement' : 'Nouveau classement'} onClose={() => setSeason(null)}>
           <Field label="Nom" id="s-name"><input id="s-name" className="input" value={season.name} onChange={(e) => setSeason({ ...season, name: e.target.value })} /></Field>
           <Field label="Type" id="s-type">
-            <select id="s-type" className="input" value={season.type} onChange={(e) => setSeason({ ...season, type: e.target.value })}>
-              {Object.entries(RANKING_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <select id="s-type" className="input" value={season.type} disabled={season.type === 'ivoire'} onChange={(e) => setSeason({ ...season, type: e.target.value })}>
+              {Object.entries(RANKING_TYPES).filter(([k]) => k !== 'ivoire' || season.type === 'ivoire').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </Field>
           <Field label="Statut" id="s-status">
@@ -115,7 +120,14 @@ export default function RankingsAdmin() {
         <Modal title={`Barème · ${rule.season.name}`} onClose={() => setRule(null)}>
           <Field label="Nom du barème" id="r-name"><input id="r-name" className="input" value={rule.name} onChange={(e) => setRule({ ...rule, name: e.target.value })} /></Field>
           <div className="label-strong" style={{ marginTop: 14 }}>Points par position finale</div>
-          {rule.config.points_by_position.map((p, i) => (
+          {rule.cat && (
+            <div className="tabs" role="tablist" aria-label="Catégorie de tournoi">
+              {['mineur', 'standard', 'majeur'].map((k) => (
+                <button key={k} type="button" role="tab" aria-selected={rule.cat === k} className={`tab ${rule.cat === k ? 'on' : ''}`} onClick={() => setRule({ ...rule, cat: k })}>{HOMOLOGATION[k].label}</button>
+              ))}
+            </div>
+          )}
+          {tiersOf(rule).map((p, i) => (
             <div className="row" key={i} style={{ marginTop: 8 }}>
               <span className="small">De</span>
               <input className="input" style={{ width: 70 }} type="number" min={1} value={p.from} onChange={(e) => setTier(rule, setRule, i, 'from', e.target.value)} aria-label="Position de" />
@@ -123,13 +135,13 @@ export default function RankingsAdmin() {
               <input className="input" style={{ width: 70 }} type="number" min={1} value={p.to} onChange={(e) => setTier(rule, setRule, i, 'to', e.target.value)} aria-label="Position à" />
               <input className="input" style={{ width: 90 }} type="number" value={p.points} onChange={(e) => setTier(rule, setRule, i, 'points', e.target.value)} aria-label="Points" />
               <span className="small">pts</span>
-              <button className="btn btn-sm btn-danger" onClick={() => setRule({ ...rule, config: { ...rule.config, points_by_position: rule.config.points_by_position.filter((_, j) => j !== i) } })} aria-label="Supprimer la tranche"><Icon name="x" size={12} /></button>
+              <button className="btn btn-sm btn-danger" onClick={() => setRule(withTiers(rule, tiersOf(rule).filter((_, j) => j !== i)))} aria-label="Supprimer la tranche"><Icon name="x" size={12} /></button>
             </div>
           ))}
           <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => {
-            const last = rule.config.points_by_position.at(-1);
+            const last = tiersOf(rule).at(-1);
             const from = last ? last.to + 1 : 1;
-            setRule({ ...rule, config: { ...rule.config, points_by_position: [...rule.config.points_by_position, { from, to: from, points: 0 }] } });
+            setRule(withTiers(rule, [...tiersOf(rule), { from, to: from, points: 0 }]));
           }}><Icon name="plus" size={12} /> Ajouter une tranche</button>
           <div className="form-grid">
             <Field label="Autres positions classées" id="r-def"><input id="r-def" className="input" type="number" value={rule.config.default_points} onChange={(e) => setRule({ ...rule, config: { ...rule.config, default_points: Number(e.target.value) } })} /></Field>
@@ -146,12 +158,22 @@ export default function RankingsAdmin() {
 
       {entries && <EntriesModal data={entries} onClose={() => setEntries(null)} reload={() => openEntries(entries.s)} />}
       {countriesOpen && <CountriesModal onClose={() => setCountriesOpen(false)} />}
+      {homologOpen && <HomologationModal onClose={() => { setHomologOpen(false); reload(); }} />}
     </>
   );
 }
 
+const tiersText = (l) => l.map((p) => `${p.from === p.to ? p.from : `${p.from}-${p.to}`}e : ${p.points}`).join(' · ') || 'aucune tranche';
+
+// Ranking Ivoire : on modifie le barème de la catégorie choisie ; sinon le barème unique du classement
+const tiersOf = (rule) => (rule.cat ? rule.config.categories?.[rule.cat] || [] : rule.config.points_by_position);
+const withTiers = (rule, list) => ({
+  ...rule,
+  config: rule.cat ? { ...rule.config, categories: { ...rule.config.categories, [rule.cat]: list } } : { ...rule.config, points_by_position: list },
+});
+
 function setTier(rule, setRule, i, k, v) {
-  setRule({ ...rule, config: { ...rule.config, points_by_position: rule.config.points_by_position.map((p, j) => (j === i ? { ...p, [k]: Number(v) } : p)) } });
+  setRule(withTiers(rule, tiersOf(rule).map((p, j) => (j === i ? { ...p, [k]: Number(v) } : p))));
 }
 
 function EntriesModal({ data, onClose, reload }) {

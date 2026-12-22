@@ -720,3 +720,19 @@ pre.code { background: #0f1116; border: 1px solid var(--line); border-radius: 8p
 /* ---------- Stream / rediffusion d'un tournoi ---------- */
 .stream-panel.is-live { border-color: rgba(255, 90, 95, .55); box-shadow: 0 0 0 1px rgba(255, 90, 95, .25) inset; }
 .stream-panel .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Ranking Ivoire ---------- */
+.evo { flex: none; min-width: 42px; text-align: center; font-size: 12px; font-weight: 800; color: #8d95a3; }
+.evo.up { color: #5fd38a; }
+.evo.down { color: #ff8a8e; }
+.evo.new { color: var(--blue); letter-spacing: .04em; }
+.basis-cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+.basis-table.one { grid-template-columns: 1fr; margin-top: 8px; }
+.homolog-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #262a34; }
+.homolog-row > div { min-width: 0; }
+.homolog-row b, .homolog-row .small { display: block; }
+.homolog-row .input { width: 190px; flex: none; }
+@media (max-width: 560px) {
+  .homolog-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .homolog-row .input { width: 100%; }
+}

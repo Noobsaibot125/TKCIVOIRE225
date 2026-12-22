@@ -107,6 +107,14 @@ export const JOB_STATUS = {
   expired: { label: 'Expirée', tone: 'grey' },
 };
 
-export const RANKING_TYPES = { general: 'Général', season: 'Saison', circuit: 'Circuit' };
+export const RANKING_TYPES = { general: 'Général', season: 'Saison', ivoire: 'Ranking Ivoire', circuit: 'Circuit' };
+/** Homologation d'un tournoi (charte Tekken CI) : la catégorie fixe les points du Ranking Ivoire. */
+export const HOMOLOGATION = {
+  pending: { label: 'Non homologué', tone: 'grey' },
+  mineur: { label: 'Mineur', tone: 'green' },
+  standard: { label: 'Standard', tone: 'amber' },
+  majeur: { label: 'Majeur', tone: 'red' },
+  refused: { label: 'Refusé (hors ranking)', tone: 'grey' },
+};
 export const ROLE_LABELS = { player: 'Joueur', organizer: 'Organisateur', admin: 'Administrateur' };
 export const FIELD_LABELS = { display_name: "Nom d'affichage", discord: 'Identifiant Discord', phone: 'Téléphone', note: 'Information complémentaire' };

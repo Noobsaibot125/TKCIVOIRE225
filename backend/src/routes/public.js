@@ -6,6 +6,7 @@ import { ah, notFound } from '../utils/errors.js';
 import { getSetting } from '../services/settings.js';
 import { serializeTournament, registrationCounts, findPublicTournament, registrationFields } from '../services/tournaments.js';
 import { streamInfo } from '../services/streams.js';
+import { getIvoireStandings } from '../services/ivoire.js';
 import { getStandings } from '../services/ranking.js';
 import { getBracket, bracketState } from '../services/brackets.js';
 
@@ -101,6 +102,7 @@ router.get(
       "SELECT s.id, s.name, s.type FROM tournament_rankings tr JOIN ranking_seasons s ON s.id = tr.season_id WHERE tr.tournament_id = ? AND s.status <> 'draft'",
       [t.id],
     );
+    out.homologation = (await one('SELECT homologation FROM tournaments WHERE id = ?', [t.id]))?.homologation || 'pending';
     if (req.user) {
       out.my_registration = await one(
         "SELECT id, status, created_at, updated_at, JSON_UNQUOTE(JSON_EXTRACT(form_data, '$.gamertag')) AS form_gamertag FROM registrations WHERE tournament_id = ? AND user_id = ?",
@@ -187,7 +189,7 @@ router.get(
   '/rankings',
   ah(async (req, res) => {
     const settings = await getSetting('rankings');
-    let rows = await query("SELECT id, name, type, description, starts_on, ends_on, status, is_demo FROM ranking_seasons WHERE status <> 'draft' ORDER BY FIELD(type,'season','general','circuit'), status = 'closed', starts_on DESC, id DESC");
+    let rows = await query("SELECT id, name, type, description, starts_on, ends_on, status, is_demo FROM ranking_seasons WHERE status <> 'draft' ORDER BY FIELD(type,'season','ivoire','general','circuit'), status = 'closed', starts_on DESC, id DESC");
     if (!settings?.general_enabled) rows = rows.filter((r) => r.type !== 'general');
     res.json({ rankings: rows.map((r) => ({ ...r, is_demo: Boolean(r.is_demo) })), disclaimer: settings?.disclaimer || '' });
   }),
@@ -201,10 +203,11 @@ router.get(
     ]);
     if (!season) throw notFound('Classement introuvable.');
     const rule = await one('SELECT name, config FROM ranking_rules WHERE season_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1', [season.id]);
-    const standings = await getStandings(season.id);
+    const standings = season.type === 'ivoire' ? await getIvoireStandings(season.id) : await getStandings(season.id);
     // Transparence : les tournois sur lesquels reposent les points de ce classement
     const tournaments = await query(
       `SELECT t.id, t.slug, t.title, t.starts_at, t.source,
+              (SELECT x.homologation FROM tournaments x WHERE x.id = t.id) AS homologation,
               (SELECT COUNT(*) FROM attendance a WHERE a.tournament_id = t.id AND a.status = 'present') AS played,
               -- DQ sans avoir joué : chiffre exact enregistré au dernier import du classement start.gg,
               -- sinon absents pointés par l'organisateur

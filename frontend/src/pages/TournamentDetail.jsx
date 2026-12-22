@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
-import { dayKey, PHASE, tournamentPhase, fmtDateLong, fmtDateTime, fmtDayMonth, fmtTime, REG_STATE, REGISTRATION_STATUS, ATTENDANCE_STATUS, RANKING_TYPES } from '../lib/format.js';
+import { dayKey, PHASE, tournamentPhase, fmtDateLong, fmtDateTime, fmtDayMonth, fmtTime, REG_STATE, REGISTRATION_STATUS, ATTENDANCE_STATUS, RANKING_TYPES, HOMOLOGATION } from '../lib/format.js';
 import Icon from '../components/Icon.jsx';
 import { PhaseTag } from '../components/TournamentCard.jsx';
 import { BackLink, DemoBadge, ErrorBox, Loading, Pill, StatusPill, useToast } from '../components/ui.jsx';
@@ -435,7 +435,7 @@ export default function TournamentDetail() {
               <div className="row">
                 {t.rankings.map((r) => (
                   <Link key={r.id} to={`/classements?id=${r.id}`} className="pill">
-                    {RANKING_TYPES[r.type]} · {r.name}
+                    {r.type === 'ivoire' ? `${r.name} · tournoi ${HOMOLOGATION[t.homologation]?.label || 'homologué'}` : `${RANKING_TYPES[r.type]} · ${r.name}`}
                   </Link>
                 ))}
               </div>

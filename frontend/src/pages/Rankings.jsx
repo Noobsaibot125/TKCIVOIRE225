@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useFetch, useDocumentTitle } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { fmtDateShort, RANKING_TYPES } from '../lib/format.js';
+import { fmtDateShort, HOMOLOGATION, RANKING_TYPES } from '../lib/format.js';
 import { Avatar, DemoBadge, Empty, ErrorBox, Loading, Modal, Pagination } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 
@@ -22,10 +22,11 @@ export default function Rankings() {
   const visualList = useFetch('/announcements?kind=ranking');
   const visuals = visualList.data?.announcements || [];
   const rankings = list.data?.rankings || [];
-  const types = ['general', 'season', 'circuit'].filter((t) => rankings.some((r) => r.type === t));
+  const types = ['general', 'season', 'ivoire', 'circuit'].filter((t) => rankings.some((r) => r.type === t));
   const selectedId = Number(params.get('id')) || null;
   const selected = rankings.find((r) => r.id === selectedId) || rankings[0];
   const type = selected?.type;
+  const ivoire = type === 'ivoire';
   const detail = useFetch(selected && !eventsMode ? `/rankings/${selected.id}` : null);
   const [explain, setExplain] = useState(null);
 
@@ -44,7 +45,11 @@ export default function Rankings() {
     <main className="main narrow">
       <div className="eyebrow">Performances communautaires</div>
       <h1 className="h1">Le classement.</h1>
-      <p className="sub">Retrouve les joueurs et leurs résultats sur les événements comptabilisés.</p>
+      <p className="sub">
+        {ivoire && !eventsMode
+          ? 'Classement national officiel : seuls les tournois homologués comptent, avec des points selon leur catégorie.'
+          : 'Retrouve les joueurs et leurs résultats sur les événements comptabilisés.'}
+      </p>
 
       <ErrorBox error={list.error} onRetry={list.reload} />
       {list.loading && <Loading />}
@@ -93,7 +98,7 @@ export default function Rankings() {
 
           <ErrorBox error={detail.error} onRetry={detail.reload} />
           {detail.loading && <Loading />}
-          {detail.data && !standings.length && <Empty title="Aucun point attribué pour l'instant">Les points apparaîtront après publication des premiers résultats.</Empty>}
+          {detail.data && !standings.length && <Empty title="Aucun point attribué pour l'instant">{ivoire ? "Les points apparaîtront dès qu'un tournoi homologué aura ses résultats." : 'Les points apparaîtront après publication des premiers résultats.'}</Empty>}
 
           {leader && (
             <button className="leader" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit' }} onClick={() => setExplain(leader)}>
@@ -107,9 +112,10 @@ export default function Rankings() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b style={{ fontSize: 17, textTransform: 'uppercase' }}>{leader.gamertag}</b>
                   <div className="small" style={{ color: '#c9b88f' }}>
-                    {leader.tournaments} tournoi{leader.tournaments > 1 ? 's' : ''} · présence vérifiée
+                    {ivoire ? <IvoireLine p={leader} /> : <>{leader.tournaments} tournoi{leader.tournaments > 1 ? 's' : ''} · présence vérifiée</>}
                   </div>
                 </div>
+                {ivoire && <Evolution p={leader} />}
                 <b style={{ fontSize: 22 }} className="mono">
                   {leader.points.toLocaleString('fr-FR')} <small style={{ fontSize: 10, color: '#c9b88f' }}>PTS</small>
                 </b>
@@ -133,10 +139,17 @@ export default function Rankings() {
                   <div className="rankinfo">
                     <b>{p.gamertag}</b>
                     <span>
-                      {p.tournaments} tournoi{p.tournaments > 1 ? 's' : ''}
-                      {p.is_unclaimed ? ' · profil importé' : ' · présence vérifiée'}
+                      {ivoire ? (
+                        <IvoireLine p={p} />
+                      ) : (
+                        <>
+                          {p.tournaments} tournoi{p.tournaments > 1 ? 's' : ''}
+                          {p.is_unclaimed ? ' · profil importé' : ' · présence vérifiée'}
+                        </>
+                      )}
                     </span>
                   </div>
+                  {ivoire && <Evolution p={p} />}
                   <div className="points mono">
                     {p.points.toLocaleString('fr-FR')}
                     <small>PTS</small>
@@ -172,8 +185,41 @@ export default function Rankings() {
   );
 }
 
+const nb = (n) => n.toLocaleString('fr-FR');
+
+/** Ranking Ivoire : participations et moyenne de points par tournoi homologué. */
+function IvoireLine({ p }) {
+  return (
+    <>
+      {p.tournaments} participation{p.tournaments > 1 ? 's' : ''}
+      {p.average != null && ` · moy. ${nb(p.average)}`}
+    </>
+  );
+}
+
+/** Évolution depuis le classement précédent (avant le dernier tournoi homologué). */
+function Evolution({ p }) {
+  if (p.is_new) return <span className="evo new" title="Nouveau dans le classement">NEW</span>;
+  if (!p.previous_rank) return null;
+  const d = p.previous_rank - p.rank;
+  const label = d > 0 ? `Gagne ${d} place${d > 1 ? 's' : ''}` : d < 0 ? `Perd ${-d} place${d < -1 ? 's' : ''}` : 'Rang inchangé';
+  return (
+    <span className={`evo mono ${d > 0 ? 'up' : d < 0 ? 'down' : ''}`} title={`${label} (rang précédent : ${p.previous_rank})`} aria-label={label}>
+      {d > 0 ? `▲ ${d}` : d < 0 ? `▼ ${-d}` : '='}
+    </span>
+  );
+}
+
 const ord = (n) => (n === 1 ? '1re' : `${n}e`);
 const plural = (n, one, many) => (n > 1 ? many : one);
+
+const Tiers = ({ list }) =>
+  list.map((r) => (
+    <div key={r.from}>
+      <span>{r.from === r.to ? ord(r.from) : `${ord(r.from)} – ${ord(r.to)}`}</span>
+      <b className="mono">{r.points} pts</b>
+    </div>
+  ));
 
 /**
  * « Sur quoi reposent les points ? » : la règle de présence, le barème complet et la liste des
@@ -191,6 +237,16 @@ function RankingBasis({ rule, tournaments }) {
         </span>
       </summary>
       <ul className="basis-rules">
+        {c?.categories && (
+          <>
+            <li>
+              <b>Seuls les tournois homologués comptent.</b> L'organisation classe chaque tournoi en Mineur, Standard ou Majeur selon la charte
+              Tekken CI ; un tournoi non homologué ne rapporte rien ici.
+            </li>
+            <li>Les points se cumulent toute la saison et le classement est mis à jour après chaque tournoi homologué.</li>
+            <li>À égalité de points : le meilleur résultat récent, puis le plus de participations. Si l'égalité persiste, les joueurs partagent le même rang.</li>
+          </>
+        )}
         <li>
           <b>Classement réservé aux joueurs de Côte d'Ivoire</b> : seuls les joueurs dont le pays est la Côte d'Ivoire sur start.gg (ou membres
           inscrits sur la plateforme) figurent dans ce classement. Les résultats de chaque tournoi restent ouverts à tous les participants.
@@ -207,13 +263,20 @@ function RankingBasis({ rule, tournaments }) {
           <div className="small" style={{ margin: '12px 0 6px' }}>
             Barème : <b>{rule.name}</b>
           </div>
+          {c.categories && (
+            <div className="basis-cats">
+              {['mineur', 'standard', 'majeur'].map((k) => (
+                <div key={k}>
+                  <span className={`pill ${HOMOLOGATION[k].tone}`}>Tournoi {HOMOLOGATION[k].label}</span>
+                  <div className="basis-table one">
+                    <Tiers list={c.categories[k] || []} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="basis-table">
-            {c.points_by_position.map((r) => (
-              <div key={r.from}>
-                <span>{r.from === r.to ? ord(r.from) : `${ord(r.from)} – ${ord(r.to)}`}</span>
-                <b className="mono">{r.points} pts</b>
-              </div>
-            ))}
+            <Tiers list={c.points_by_position} />
             {c.default_points > 0 && (
               <div>
                 <span>Autres places</span>
@@ -241,6 +304,7 @@ function RankingBasis({ rule, tournaments }) {
             <div>
               <b>{t.title}</b>
               <span className="small">
+                {c?.categories && `${HOMOLOGATION[t.homologation]?.label} · `}
                 {fmtDateShort(t.starts_at)} · {t.played} {plural(t.played, 'joueur a joué', 'joueurs ont joué')}
                 {t.absent ? ` · ${t.absent} ${plural(t.absent, 'DQ sans jouer exclu', 'DQ sans jouer exclus')}` : ''}
                 {t.source === 'startgg' ? ' · résultats start.gg' : ''}
@@ -329,6 +393,7 @@ function ExplainModal({ ranking, player, onClose }) {
           <div>
             <b>{e.tournament_title || 'Ajustement manuel'}</b>
             <span className="small">
+              {e.detail.category ? `${HOMOLOGATION[e.detail.category]?.label} · ` : ''}
               {e.detail.position ? `Position ${e.detail.position} · ` : ''}
               {e.detail.present_players ? `${e.detail.present_players} présents · ` : ''}
               {e.detail.rule}

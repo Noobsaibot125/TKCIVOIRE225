@@ -129,7 +129,7 @@ router.get(
     const local = ids.length
       ? await query(
           `SELECT t.id, t.slug, t.external_id,
-                  (SELECT COALESCE(SUM(rp.points), 0) FROM ranking_points rp WHERE rp.tournament_id = t.id AND rp.user_id = ?) AS points
+                  (SELECT COALESCE(SUM(rp.points), 0) FROM ranking_points rp JOIN ranking_seasons s ON s.id = rp.season_id AND s.type <> 'ivoire' WHERE rp.tournament_id = t.id AND rp.user_id = ?) AS points
              FROM tournaments t WHERE t.source = 'startgg' AND t.external_id IN (?)`,
           [req.user.id, ids],
         )

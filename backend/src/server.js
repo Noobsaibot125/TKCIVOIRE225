@@ -12,6 +12,7 @@ import { watchIvorianScene } from './services/sceneWatch.js';
 import { repairAllLinkedPlayers } from './services/resultsRepair.js';
 import { watchLiveStreams } from './services/streams.js';
 import { refreshReplays } from './services/replays.js';
+import { syncIvoire } from './services/homologation.js';
 import { announceIfSlotDue } from './services/announce.js';
 import { createBackup, listBackups } from './services/backup.js';
 import { storageStatus } from './services/system.js';
@@ -24,6 +25,11 @@ const server = app.listen(config.port, () => {
   console.info(`API Tekken Côte d'Ivoire démarrée sur http://localhost:${config.port} (${config.env})`);
   if (!pushEnabled()) console.warn('[push] Clés VAPID absentes : notifications visibles dans l’application uniquement. Lance « npm run vapid ».');
 });
+
+// Ranking Ivoire : points des tournois déjà homologués, sans attendre le prochain résultat
+syncIvoire()
+  .then((n) => n && console.info(`[ranking ivoire] ${n} tournoi(s) homologué(s) comptabilisé(s)`))
+  .catch((err) => console.error('[ranking ivoire]', err.message));
 
 let running = false;
 if (config.scheduler.enabled) {

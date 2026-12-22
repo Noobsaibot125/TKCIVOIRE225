@@ -50,6 +50,7 @@ const ACTION_LABELS = {
   'tournament.imported': 'Tournoi importé',
   'tournament.auto_imported': 'Tournoi importé automatiquement',
   'tournament.excluded': 'Tournoi exclu (mal détecté)',
+  'tournament.homologated': 'Tournoi homologué (Ranking Ivoire)',
   'tournament.bracket_published': 'Bracket start.gg publié (gamers notifiés)',
   'tournament.exclusion_removed': 'Tournoi réautorisé',
   'backup.downloaded': 'Sauvegarde téléchargée',

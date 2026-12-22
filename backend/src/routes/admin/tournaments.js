@@ -23,6 +23,7 @@ import { createJob, resolveRecipients, runJob } from '../../services/notifier.js
 import { announceNewTournament, announcementText } from '../../services/announce.js';
 import { withPersonalResults } from '../../services/resultsNotify.js';
 import { applyTournamentPoints, removeTournamentPoints } from '../../services/ranking.js';
+import { linkTournamentToIvoire } from '../../services/ivoire.js';
 
 const router = Router();
 
@@ -120,6 +121,8 @@ async function uniqueSlug(title, exceptId = 0) {
 async function setRankings(tournamentId, ids) {
   await query('DELETE FROM tournament_rankings WHERE tournament_id = ?', [tournamentId]);
   for (const sid of ids) await query('INSERT IGNORE INTO tournament_rankings (tournament_id, season_id) VALUES (?,?)', [tournamentId, sid]);
+  // Le Ranking Ivoire ne se coche pas : il dépend uniquement de l'homologation
+  await linkTournamentToIvoire(tournamentId);
 }
 
 async function adminTournament(t) {

@@ -1,6 +1,7 @@
 import { query, one, json, tx } from '../db.js';
 import { linkTournamentToAnnualSeason } from './seasons.js';
 import { nationalRankingSql, rankingCountryOptions } from './countries.js';
+import { categoryConfig, linkTournamentToIvoire } from './ivoire.js';
 
 export const DEFAULT_RULE_CONFIG = {
   points_by_position: [],
@@ -10,12 +11,17 @@ export const DEFAULT_RULE_CONFIG = {
   min_present_players: 0,
 };
 
-export function normalizeRuleConfig(cfg) {
-  const c = { ...DEFAULT_RULE_CONFIG, ...(cfg || {}) };
-  c.points_by_position = (c.points_by_position || [])
+const normalizeTiers = (list) =>
+  (list || [])
     .map((r) => ({ from: Number(r.from), to: Number(r.to ?? r.from), points: Number(r.points) }))
     .filter((r) => r.from >= 1 && r.to >= r.from && Number.isFinite(r.points))
     .sort((a, b) => a.from - b.from);
+
+export function normalizeRuleConfig(cfg) {
+  const c = { ...DEFAULT_RULE_CONFIG, ...(cfg || {}) };
+  c.points_by_position = normalizeTiers(c.points_by_position);
+  // Ranking Ivoire : un barème par catégorie de tournoi
+  if (c.categories) c.categories = Object.fromEntries(Object.entries(c.categories).map(([k, v]) => [k, normalizeTiers(v)]));
   c.default_points = Number(c.default_points) || 0;
   c.participation_points = Number(c.participation_points) || 0;
   c.require_verified_attendance = c.require_verified_attendance !== false;
@@ -80,15 +86,20 @@ export async function getActiveRule(seasonId) {
 /**
  * (Re)calcule les points d'un tournoi pour chaque classement lié (non clos).
  * Les anciennes lignes calculées de ce tournoi sont remplacées ; les ajustements manuels sont conservés.
+ * @param type limite le calcul à un type de classement (ex. 'ivoire')
  */
-export async function applyTournamentPoints(tournamentId, actorId) {
-  // Tout tournoi alimente automatiquement le classement annuel de son année
-  await linkTournamentToAnnualSeason(tournamentId);
-  const seasons = await query(
+export async function applyTournamentPoints(tournamentId, actorId, { type = null } = {}) {
+  // Tout tournoi alimente automatiquement le classement annuel de son année…
+  if (!type || type === 'season') await linkTournamentToAnnualSeason(tournamentId);
+  // … et le Ranking Ivoire seulement s'il est homologué
+  await linkTournamentToIvoire(tournamentId);
+  const t = await one('SELECT homologation FROM tournaments WHERE id = ?', [tournamentId]);
+  const all = await query(
     `SELECT s.* FROM tournament_rankings tr JOIN ranking_seasons s ON s.id = tr.season_id
       WHERE tr.tournament_id = ? AND s.status <> 'closed'`,
     [tournamentId],
   );
+  const seasons = type ? all.filter((s) => s.type === type) : all;
   const results = await query('SELECT user_id, position FROM tournament_results WHERE tournament_id = ? ORDER BY position', [tournamentId]);
   const presentRows = await query("SELECT user_id FROM attendance WHERE tournament_id = ? AND status = 'present'", [tournamentId]);
   const present = new Set(presentRows.map((r) => r.user_id));
@@ -100,13 +111,16 @@ export async function applyTournamentPoints(tournamentId, actorId) {
       summary.push({ season_id: season.id, season: season.name, error: 'Aucun barème actif : points non calculés.' });
       continue;
     }
-    const { awards, skipped, reason } = computeTournamentPoints(rule.config, results, present);
+    const ivoire = season.type === 'ivoire';
+    const config = ivoire ? categoryConfig(rule.config, t.homologation) : rule.config;
+    if (!config) continue;
+    const { awards, skipped, reason } = computeTournamentPoints(config, results, present);
     await tx(async (conn) => {
       await conn.query("DELETE FROM ranking_points WHERE season_id = ? AND tournament_id = ? AND source = 'computed'", [season.id, tournamentId]);
       for (const a of awards) {
         await conn.query(
           'INSERT INTO ranking_points (season_id, tournament_id, user_id, rule_id, source, points, detail, created_by) VALUES (?,?,?,?,?,?,?,?)',
-          [season.id, tournamentId, a.user_id, rule.id, 'computed', a.points, JSON.stringify({ ...a.detail, rule_name: rule.name }), actorId],
+          [season.id, tournamentId, a.user_id, rule.id, 'computed', a.points, JSON.stringify({ ...a.detail, rule_name: rule.name, ...(ivoire ? { category: t.homologation } : {}) }), actorId],
         );
       }
     });

@@ -33,7 +33,7 @@ export default function TournamentForm() {
   const [notify, setNotify] = useState({ on: false, message: '' });
 
   useEffect(() => {
-    if (isAdmin) api.get('/admin/rankings').then((d) => setRankings(d.rankings)).catch(() => {});
+    if (isAdmin) api.get('/admin/rankings').then((d) => setRankings(d.rankings.filter((r) => r.type !== 'ivoire'))).catch(() => {});
     if (editing) {
       api
         .get(`/admin/tournaments/${id}`)

@@ -7,6 +7,8 @@ import { requireRole } from '../../middleware/auth.js';
 import { normalizeRuleConfig, getStandings, applyTournamentPoints } from '../../services/ranking.js';
 import { countryStats, nationalRankingSql, playersToReview, rankingCountryOptions, syncPlayerCountries } from '../../services/countries.js';
 import { getSetting, setSetting } from '../../services/settings.js';
+import { CATEGORIES, getIvoireStandings } from '../../services/ivoire.js';
+import { homologate, listForHomologation } from '../../services/homologation.js';
 
 const router = Router();
 
@@ -57,6 +59,29 @@ router.patch(
   }),
 );
 
+// ---------- Homologation des tournois (Ranking Ivoire) ----------
+
+router.get(
+  '/homologation',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    res.json({ tournaments: await listForHomologation(), categories: CATEGORIES });
+  }),
+);
+
+router.patch(
+  '/homologation/:tournamentId',
+  requireRole('admin'),
+  ah(async (req, res) => {
+    const d = z.object({ homologation: z.enum(['pending', 'mineur', 'standard', 'majeur', 'refused']) }).parse(req.body);
+    const t = await one('SELECT id, title, homologation, is_demo FROM tournaments WHERE id = ?', [req.params.tournamentId]);
+    if (!t || t.is_demo) throw notFound('Tournoi introuvable.');
+    const points = await homologate(t.id, d.homologation, req.user.id);
+    await audit(req, 'tournament.homologated', 'tournament', t.id, { title: t.title, before: t.homologation, after: d.homologation });
+    res.json({ ok: true, points });
+  }),
+);
+
 router.get(
   '/',
   ah(async (req, res) => {
@@ -82,7 +107,7 @@ router.get(
 
 const seasonSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  type: z.enum(['general', 'season', 'circuit']),
+  type: z.enum(['general', 'season', 'circuit', 'ivoire']),
   description: z.string().trim().max(2000).optional().nullable(),
   starts_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('')),
   ends_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('')),
@@ -117,10 +142,13 @@ router.put(
   }),
 );
 
+const tiersSchema = z.array(z.object({ from: z.number().int().min(1), to: z.number().int().min(1), points: z.number().int().min(-10000).max(100000) })).max(100);
 const ruleSchema = z.object({
   name: z.string().trim().min(2).max(120),
   config: z.object({
-    points_by_position: z.array(z.object({ from: z.number().int().min(1), to: z.number().int().min(1), points: z.number().int().min(-10000).max(100000) })).max(100),
+    points_by_position: tiersSchema,
+    // Ranking Ivoire : un barème par catégorie de tournoi
+    categories: z.object({ mineur: tiersSchema, standard: tiersSchema, majeur: tiersSchema }).optional(),
     default_points: z.number().int().min(-10000).max(100000),
     participation_points: z.number().int().min(-10000).max(100000),
     require_verified_attendance: z.boolean(),
@@ -135,9 +163,10 @@ router.put(
   requireRole('admin'),
   ah(async (req, res) => {
     const d = ruleSchema.parse(req.body);
-    for (const t of d.config.points_by_position) if (t.to < t.from) throw badRequest('Chaque tranche doit avoir « à » ≥ « de ».');
+    for (const t of [...d.config.points_by_position, ...Object.values(d.config.categories || {}).flat()]) if (t.to < t.from) throw badRequest('Chaque tranche doit avoir « à » ≥ « de ».');
     const season = await one('SELECT * FROM ranking_seasons WHERE id = ?', [req.params.id]);
     if (!season) throw notFound('Classement introuvable.');
+    if (season.type === 'ivoire' && !d.config.categories) throw badRequest('Le Ranking Ivoire demande un barème par catégorie.');
     const prev = await one('SELECT * FROM ranking_rules WHERE season_id = ? AND is_active = 1', [season.id]);
     await query('UPDATE ranking_rules SET is_active = 0 WHERE season_id = ?', [season.id]);
     const r = await query('INSERT INTO ranking_rules (season_id, name, config, is_active, created_by) VALUES (?,?,?,1,?)', [
@@ -159,7 +188,8 @@ router.put(
 router.get(
   '/:id/standings',
   ah(async (req, res) => {
-    res.json({ standings: await getStandings(req.params.id, 500) });
+    const season = await one('SELECT type FROM ranking_seasons WHERE id = ?', [req.params.id]);
+    res.json({ standings: season?.type === 'ivoire' ? await getIvoireStandings(req.params.id) : await getStandings(req.params.id, 500) });
   }),
 );
 
